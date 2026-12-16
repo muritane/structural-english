@@ -14,19 +14,15 @@ English also contains recurring patterns with recognizable constraints. The work
 
 The theoretical grounding is [equivalence-class-constraint](https://github.com/muritane/equivalence-class-constraint). Two expressions can instantiate the same construction while retaining different parameters. A projection onto a construction identifier can induce an equivalence class; the full representation can preserve the differences. Structural recognition does not establish semantic or physical equivalence.
 
-## First checkpoint
+## Current checkpoint: lexical foundations before sentence recognition
 
-```text
-X can Y.
-```
+The earlier special-case recognizer assumed letters, words, separators and terminators. Version 0.2.0 establishes these explicitly, in dependency order, and builds the existing recognizer on them.
 
-The current implementation admits exactly the surface pattern documented in the library. It preserves the input, returns the words on either side of the delimiter, and does not infer a subject type, trait, action, quantifier, modality or truth. For example, "Dogs can bark." and "Stones can bark." both match. Neither match establishes a fact.
+See [the exact grammar](grammar.md) for the admitted character classes, lexical productions and initial sentence production. The same rules recognize d, do, dog and dogs as different instances of a Word production, without requiring a dictionary or a model of animals.
 
-There is no general English tokenizer, word taxonomy, ontology, semantic runtime or independent compiler at this stage. No arbitrary sequence of fragments is required simply to recognize this whole construction.
+The simple sentence production accepts a sequence of lexical words separated by horizontal space and a terminal period, question mark or exclamation mark. This is a limited syntactic form, not a universal definition of English sentences. The existing `X can Y.` recognizer now uses that production.
 
-"Can dogs bark?" and "A dog can bark." remain unsupported in this checkpoint. They are useful future cases only when the associated structural distinction is selected for resolution. Do not silently normalize a question into an assertion, a generic claim into a universal one, or an explicit article into nothing.
-
-The example "Stones can bark." is a minimal contrast for the recognizer, not a claim about a real phenomenon or an invented research environment.
+There is no general word taxonomy, ontology, semantic runtime or independent compiler at this stage. Unsupported text remains available. Lexical and grammatical recognition are the immediate work; meaning and executable correspondence are distinct later capabilities.
 
 ## Responsibility separation
 
