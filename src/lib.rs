@@ -2,7 +2,9 @@
 //! Neither lexical recognition nor syntactic recognition establishes meaning.
 
 pub mod lexical;
-use lexical::{lex, LexemeKind};
+pub mod grammar;
+pub mod tree;
+use lexical::{lex, Lexeme, LexemeKind};
 
 /// A surface production only, not a grammatical sentence analysis.
 /// One or more lexical words, separated by horizontal space, followed by
@@ -20,6 +22,13 @@ pub struct TerminatedWordSequence<'a> {
 /// contractions and other forms are outside this initial production.
 pub fn recognize_terminated_words(source: &str) -> Option<TerminatedWordSequence<'_>> {
     let tokens = lex(source);
+    let (indices, terminator) = terminated_word_indices(&tokens)?;
+    let words = indices.iter().map(|&i| tokens[i].text).collect();
+    Some(TerminatedWordSequence { source, words, terminator })
+}
+
+/// Shared surface production for all higher grammatical rules.
+pub(crate) fn terminated_word_indices(tokens: &[Lexeme<'_>]) -> Option<(Vec<usize>, char)> {
     let (last, body) = tokens.split_last()?;
     if last.kind != LexemeKind::Punctuation {
         return None;
@@ -32,11 +41,11 @@ pub fn recognize_terminated_words(source: &str) -> Option<TerminatedWordSequence
     };
     let mut words = Vec::new();
     let mut separated = true;
-    for token in body {
+    for (index, token) in body.iter().enumerate() {
         match token.kind {
             LexemeKind::HorizontalSpace => separated = true,
             LexemeKind::Word if separated => {
-                words.push(token.text);
+                words.push(index);
                 separated = false;
             }
             _ => return None,
@@ -45,7 +54,7 @@ pub fn recognize_terminated_words(source: &str) -> Option<TerminatedWordSequence
     if words.is_empty() {
         return None;
     }
-    Some(TerminatedWordSequence { source, words, terminator })
+    Some((words, terminator))
 }
 
 #[cfg(test)]
