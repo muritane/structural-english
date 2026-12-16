@@ -1,5 +1,5 @@
 //! A deliberately narrow clause grammar grounded in elementary English.
-use crate::{lexical::Lexeme, terminated_word_indices};
+use crate::{lexical::Lexeme, lexicon::{lookup, WordClass}, terminated_word_indices};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClauseKind {
@@ -21,18 +21,17 @@ pub struct Clause {
     pub roles: [(usize, Role); 3],
 }
 
-fn contains(forms: &[&str], text: &str) -> bool {
-    forms.iter().any(|form| form.eq_ignore_ascii_case(text))
+fn subject_form(text: &str) -> bool {
+    lookup(text).is_some_and(|entry| entry.subject_pronoun)
 }
 
-pub const SUBJECT_PRONOUNS: &[&str] = &["I", "you", "he", "she", "it", "we", "they"];
-pub const MODALS: &[&str] = &[
-    "can", "could", "may", "might", "must", "shall", "should", "will", "would",
-];
-// Initial finite base-form vocabulary, not a general English dictionary.
-pub const BASE_VERBS: &[&str] = &[
-    "help", "swim", "go", "come", "wait", "work", "sleep", "speak", "read", "write", "run",
-];
+fn modal_form(text: &str) -> bool {
+    lookup(text).is_some_and(|entry| entry.classes.contains(&WordClass::ModalAuxiliary))
+}
+
+fn base_form(text: &str) -> bool {
+    lookup(text).is_some_and(|entry| entry.base_verb)
+}
 
 /// Recognize a complete pronoun-modal-base-verb clause or its inversion.
 /// Input must already satisfy the terminated word-sequence production.
@@ -41,13 +40,13 @@ pub fn recognize_modal_clause(tokens: &[Lexeme<'_>]) -> Option<Clause> {
     let (indices, terminator) = terminated_word_indices(tokens)?;
     let [a, b, c] = indices.as_slice() else { return None; };
     let (first, second, third) = (tokens[*a].text, tokens[*b].text, tokens[*c].text);
-    if !contains(BASE_VERBS, third) {
+    if !base_form(third) {
         return None;
     }
     let (kind, first_role, second_role) = match terminator {
-        '.' if contains(SUBJECT_PRONOUNS, first) && contains(MODALS, second) =>
+        '.' if subject_form(first) && modal_form(second) =>
             (ClauseKind::ModalDeclarative, Role::SubjectPronoun, Role::ModalAuxiliary),
-        '?' if contains(MODALS, first) && contains(SUBJECT_PRONOUNS, second) =>
+        '?' if modal_form(first) && subject_form(second) =>
             (ClauseKind::ModalInterrogative, Role::ModalAuxiliary, Role::SubjectPronoun),
         _ => return None,
     };
