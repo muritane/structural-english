@@ -12,12 +12,14 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.4.0: inspect the structure
+## Current checkpoint — 0.5.0: independent grammatical candidates
 
 ```sh
 cargo test
 cargo run -- "I can help."
 cargo run -- "I can help. Can I help?"
+cargo run -- " I for sure can help. "
+cargo run -- " I cann help. "
 cargo run -- --file document.txt
 ```
 
@@ -29,16 +31,20 @@ Text [0..11]
     └── ModalDeclarative [0..11] "I can help."
         ├── Subject [0..1] "I"
         │   └── PersonalPronoun [0..1] "I"
-        │       └── Word [0..1] "I"
+        │       └── Word [0..1] "I" [candidates: [PersonalPronoun]]
         │           └── UppercaseLetter [0..1] "I"
         ├── HorizontalSpace [1..2] " "
         │   └── HorizontalSpace [1..2] " "
         ├── ModalAuxiliary [2..5] "can"
-        │   └── Word [2..5] "can"
+        │   └── Word [2..5] "can" [candidates: [ModalAuxiliary, Noun, Verb]]
         ...
 ```
 
 Byte ranges are half-open UTF-8 offsets into the original source. All children partition their parent span; role wrappers preserve the same span. Unsupported structures are explicitly Unresolved, with their lexical and character children retained. Multiple provisional text segments can be inspected in one tree.
+
+Version 0.5.0 adds a shared, independent [grammatical inventory](src/lexicon.rs). Every Word node now shows its known candidate classes even when its surrounding clause is Unresolved. An absent entry is displayed as `[classes: unlisted]`; this is not a spelling diagnosis. For example, an unresolved clause containing "can" still exposes modal auxiliary, noun and verb candidates. A resolved clause selects a contextual role while retaining the other known possibilities at the lexical layer.
+
+The inventory is a small typed Rust table under Git version control, not an exhaustive dictionary. No database or morphology engine has been introduced. The clause grammar now queries the same table instead of maintaining separate word lists.
 
 The first grammatical production distinguishes a subject pronoun, a modal auxiliary and a known base-form verb in a declarative clause or its corresponding inverted question. This reuses the grammatical classes from the British Council's [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns) and [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases). It is not a general English parser, sentence splitter, dictionary, or semantic evaluator.
 
