@@ -2,6 +2,7 @@
 //! Neither lexical recognition nor syntactic recognition establishes meaning.
 
 pub mod lexical;
+pub mod lexicon;
 pub mod grammar;
 pub mod tree;
 use lexical::{lex, Lexeme, LexemeKind};
