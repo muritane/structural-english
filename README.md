@@ -12,11 +12,14 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.5.0: independent grammatical candidates
+## Current checkpoint — 0.6.0: layered word inspection
 
 ```sh
 cargo test
 cargo run -- "I can help."
+cargo run -- --inspect "I can help."
+cargo run -- --inspect "I for sure can help."
+cargo run -- --inspect --file document.txt
 cargo run -- "I can help. Can I help?"
 cargo run -- " I for sure can help. "
 cargo run -- " I cann help. "
@@ -49,6 +52,30 @@ The inventory is a small typed Rust table under Git version control, not an exha
 The first grammatical production distinguishes a subject pronoun, a modal auxiliary and a known base-form verb in a declarative clause or its corresponding inverted question. This reuses the grammatical classes from the British Council's [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns) and [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases). It is not a general English parser, sentence splitter, dictionary, or semantic evaluator.
 
 See [grammar](docs/grammar.md) for exact rules and [assessment](docs/assessment.md) for capabilities and limitations. The tree is constructed in memory for finite UTF-8 input; processing large corpora will require incremental I/O, storage and boundary handling. The implementation and tests have not been run in the publishing environment.
+
+### Layered inspection
+
+The optional `--inspect` flag prints one record per word occurrence, rather than a containment tree. It reads the same analysis, not a second parser. For the first word of `I can help.`, the expected output is:
+
+```text
+"I" [0..1]
+├── Characters: 'I': UppercaseLetter
+├── Lexical form: Word
+├── Word class candidates: [PersonalPronoun]
+├── Resolved word class: PersonalPronoun
+├── Pronoun reading: Resolved
+├── Grammatical person: First
+├── Grammatical number candidates: [Singular]
+├── Grammatical case candidates: [Subject]
+├── Resolved grammatical case: Subject
+├── Reference rule: Speaker
+├── Grammatical role: Subject
+└── Actual referent: Unresolved (no discourse context supplied)
+```
+
+The [morphology module](src/morphology.rs) records personal-pronoun features and reference rules. In unresolved constructions, features are explicitly marked as a candidate pronoun reading; grammatical roles remain unresolved. Ambiguity is retained: `you` can be singular or plural and subject or object; `they` can refer to one or multiple individuals; `it` can be referential or nonreferential. The number alternatives for `they` describe possible referents, not a change to its ordinary agreement pattern. No discourse bindings, verb conjugation, or executable semantic resolution are implemented.
+
+Default output remains the full source-preserving tree. Severity levels such as info, warning, error and fatal are deferred until the relevant stage and its requirements are defined. A missing lexical entry, unsupported syntax and unbound referent are different results, not interchangeable errors. See [inspection](docs/inspection.md).
 
 ## Responsibility separation
 
