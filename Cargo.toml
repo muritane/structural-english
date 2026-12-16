@@ -1,0 +1,7 @@
+[package]
+name = "structural-english"
+version = "0.1.0"
+edition = "2021"
+description = "Incremental recognition of existing English constructions"
+
+[dependencies]
