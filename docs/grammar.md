@@ -1,4 +1,4 @@
-# Lexical and syntactic foundations — 0.3.0
+# Lexical and syntactic foundations — 0.4.0
 
 ## 1. Starting substrate
 
@@ -53,13 +53,38 @@ TerminatedWordSequence = [ HorizontalSpace ], Word,
                          [ HorizontalSpace ], Terminator ;
 ```
 
-The whole input must match. This is a surface production, not a definition of grammatical sentences. It does not require a capital initial letter; it permits horizontal padding before the first word and before the terminal punctuation. Trailing input, multiple sentences, internal punctuation and line breaks are unsupported.
+The whole input must match. This is a surface production, not a definition of grammatical sentences. It does not require a capital initial letter; it permits horizontal padding before the first word and before the terminal punctuation. For this individual production, trailing input, multiple sentences, internal punctuation and line breaks are unsupported. The text tree composes multiple candidate segments separately.
 
-The British Council A1–A2 question forms lesson provides an affirmative/question pair (see [assessment](assessment.md)). Both match this production, but their grammatical roles and inversion are not yet analyzed. The old special-case recognizer is removed; no word has a special role at this layer.
+The British Council A1–A2 question forms lesson provides an affirmative/question pair (see [assessment](assessment.md)). Both match this production. No word has a special role at this lexical/surface layer; the clause grammar below establishes roles separately.
 
 A period is a recognized character; a terminal period is a role within a production. A period in an abbreviation, decimal or quotation may have a different role. Those constructions remain outside this checkpoint. The rule does not split arbitrary prose at periods.
 
-## 5. Composition and checkpoints
+## 5. Elementary grammatical production
+
+The current clause grammar recognizes these two forms on top of the terminated word sequence:
+
+```ebnf
+ModalDeclarative   = SubjectPronoun, ModalAuxiliary, BaseVerb, "." ;
+ModalInterrogative = ModalAuxiliary, SubjectPronoun, BaseVerb, "?" ;
+```
+
+Adjacent words must be separated by horizontal space; the surface production governs optional horizontal padding. Subject-pronoun forms are I, you, he, she, it, we and they. Core modals are can, could, may, might, must, shall, should, will and would. The initial base-form verb vocabulary is help, swim, go, come, wait, work, sleep, speak, read, write and run. The latter is a finite starter vocabulary, not a complete dictionary. Matching is ASCII case-insensitive; capitalization correctness is not assessed.
+
+These are restricted clause productions. Objects, negation, noun-phrase subjects, additional auxiliaries and other grammatical constructions are unsupported. No semantic sense of the modal is inferred.
+
+Sources: [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns), [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases) (British Council).
+
+## 6. Text tree
+
+The root spans all input bytes. A provisional segment ends at a period, question mark or exclamation mark followed by whitespace or the end of input. Intersegment whitespace is retained at the root. A remaining unrecognized segment is Unresolved. This is a deliberately limited candidate-boundary rule; abbreviations, decimals, quoted material and dialogue require more grammar. A candidate is not asserted to be a grammatical sentence.
+
+A segment can satisfy the surface production but not the clause grammar. In this case an Unresolved node under the surface node retains all lexical information. A recognized clause wraps the lexical word nodes with grammatical roles. For example, a subject pronoun is represented by Subject -> PersonalPronoun -> Word -> character classifications. Every layer references the same original source, using half-open UTF-8 byte ranges. Whitespace, punctuation and unknown characters remain visible. Children in order partition their parent's span.
+
+The tree is a concrete structural view, not a claim that every linguistic relationship is hierarchical. Cross-references, discourse relations and overlapping analyses may later require additional relations alongside the tree. No general subword morphology or dialogue grammar is implemented.
+
+The current tree holds all input and nodes in memory, and rendering may generate much more text than the input. It has no arbitrary fixed document-length limit but is bounded by available resources; corpus-scale streaming and indexing are not yet implemented.
+
+## 7. Composition and checkpoints
 
 The dependency order is encoding -> character classification -> lexical production -> syntactic production -> larger compositions. Each step uses the previous ones rather than hiding new assumptions in a special-case recognizer. An unsupported construction must not be mistaken for a supported one.
 
