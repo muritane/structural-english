@@ -12,31 +12,37 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.3.0
-
-A dependency-free Rust library recognizes character classes, lexical forms and a narrow terminated word-sequence production. See [the grammar specification](docs/grammar.md).
-
-```rust
-use structural_english::{lexical::{lex, LexemeKind}, recognize_terminated_words};
-
-let tokens = lex("I can help.");
-assert_eq!(tokens[0].kind, LexemeKind::Word);
-assert_eq!(tokens[0].text, "I");
-
-let result = recognize_terminated_words("Can I help?").unwrap();
-assert_eq!(result.words, vec!["Can", "I", "help"]);
-assert_eq!(result.terminator, '?');
-```
-
-The example pair comes from the British Council's [A1–A2 question forms lesson](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms). The implementation does not yet identify modal verbs, subjects or grammatical inversion. Accepting a terminated word sequence is not a judgment of grammatical correctness.
-
-The former special-case recognizer has been removed. There is no sentence-specific rule for any particular modal verb.
+## Current checkpoint — 0.4.0: inspect the structure
 
 ```sh
 cargo test
+cargo run -- "I can help."
+cargo run -- "I can help. Can I help?"
+cargo run -- --file document.txt
 ```
 
-Tests cover exact character classes, lexical composition, source reconstruction, byte offsets and the limited surface production. These tests have not been executed in the publishing environment.
+With no arguments, the executable reads UTF-8 from standard input until EOF. Example of the expected tree (abbreviated):
+
+```text
+Text [0..11]
+└── TerminatedWordSequence [0..11] "I can help."
+    └── ModalDeclarative [0..11] "I can help."
+        ├── Subject [0..1] "I"
+        │   └── PersonalPronoun [0..1] "I"
+        │       └── Word [0..1] "I"
+        │           └── UppercaseLetter [0..1] "I"
+        ├── HorizontalSpace [1..2] " "
+        │   └── HorizontalSpace [1..2] " "
+        ├── ModalAuxiliary [2..5] "can"
+        │   └── Word [2..5] "can"
+        ...
+```
+
+Byte ranges are half-open UTF-8 offsets into the original source. All children partition their parent span; role wrappers preserve the same span. Unsupported structures are explicitly Unresolved, with their lexical and character children retained. Multiple provisional text segments can be inspected in one tree.
+
+The first grammatical production distinguishes a subject pronoun, a modal auxiliary and a known base-form verb in a declarative clause or its corresponding inverted question. This reuses the grammatical classes from the British Council's [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns) and [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases). It is not a general English parser, sentence splitter, dictionary, or semantic evaluator.
+
+See [grammar](docs/grammar.md) for exact rules and [assessment](docs/assessment.md) for capabilities and limitations. The tree is constructed in memory for finite UTF-8 input; processing large corpora will require incremental I/O, storage and boundary handling. The implementation and tests have not been run in the publishing environment.
 
 ## Responsibility separation
 
