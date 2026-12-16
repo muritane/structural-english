@@ -1,7 +1,52 @@
-//! First checkpoint: recognize one recurring English surface construction.
-//!
-//! Recognition is not interpretation. The slots are borrowed source text,
-//! not resolved entities, types, capabilities or claims.
+//! Structural recognition builds on explicit lexical productions.
+//! Neither lexical recognition nor syntactic recognition establishes meaning.
+
+pub mod lexical;
+use lexical::{lex, LexemeKind};
+
+/// A limited syntactic form, not a definition of every English sentence.
+/// One or more lexical words, separated by horizontal space, followed by
+/// one of '.', '?' or '!'. Optional horizontal padding before the first
+/// word and before the terminator is admitted. No trailing input is admitted.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SimpleSentence<'a> {
+    pub source: &'a str,
+    pub words: Vec<&'a str>,
+    pub terminator: char,
+}
+
+/// Recognize the complete input against the documented sentence form.
+/// Abbreviations, decimals, quotations, multi-sentence text, line breaks,
+/// contractions and other forms are outside this initial production.
+pub fn recognize_simple_sentence(source: &str) -> Option<SimpleSentence<'_>> {
+    let tokens = lex(source);
+    let (last, body) = tokens.split_last()?;
+    if last.kind != LexemeKind::Punctuation {
+        return None;
+    }
+    let terminator = match last.text {
+        "." => '.',
+        "?" => '?',
+        "!" => '!',
+        _ => return None,
+    };
+    let mut words = Vec::new();
+    let mut separated = true;
+    for token in body {
+        match token.kind {
+            LexemeKind::HorizontalSpace => separated = true,
+            LexemeKind::Word if separated => {
+                words.push(token.text);
+                separated = false;
+            }
+            _ => return None,
+        }
+    }
+    if words.is_empty() {
+        return None;
+    }
+    Some(SimpleSentence { source, words, terminator })
+}
 
 /// A match of the surface pattern `X can Y.`.
 #[derive(Debug, PartialEq, Eq)]
@@ -30,34 +75,38 @@ pub struct CanConstruction<'a> {
 /// assert_eq!(result.source, "Dogs can bark.");
 /// ```
 pub fn recognize_can(source: &str) -> Option<CanConstruction<'_>> {
-    let body = source.strip_suffix('.')?;
-    let mut parts = body
-        .split(|c| c == ' ' || c == '\t')
-        .filter(|part| !part.is_empty());
-
-    let before_can = parts.next()?;
-    if parts.next()? != "can" {
+    let sentence = recognize_simple_sentence(source)?;
+    if sentence.terminator != '.' {
         return None;
     }
-    let after_can = parts.next()?;
-    if parts.next().is_some() || !word(before_can) || !word(after_can) {
-        return None;
+    match sentence.words.as_slice() {
+        [before_can, "can", after_can] => Some(CanConstruction {
+            source,
+            before_can: *before_can,
+            after_can: *after_can,
+        }),
+        _ => None,
     }
-
-    Some(CanConstruction {
-        source,
-        before_can,
-        after_can,
-    })
-}
-
-fn word(text: &str) -> bool {
-    !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphabetic())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recognizes_initial_sentence_production() {
+        for (text, expected) in [("Dog.", '.'), ("Dogs can bark?", '?'), ("Go!", '!')] {
+            let sentence = recognize_simple_sentence(text).unwrap();
+            assert_eq!(sentence.terminator, expected);
+            assert_eq!(sentence.source, text);
+        }
+        let sentence = recognize_simple_sentence(" Dogs  can bark .").unwrap();
+        assert_eq!(sentence.words, vec!["Dogs", "can", "bark"]);
+        for text in [".", "", "Dog", "Dog..", "Dog. Cat.", "Dogs, cats.",
+                     "Can't.", "Dog42.", "Dog. ", "Dog\ncan bark.", "“Dog.”"] {
+            assert!(recognize_simple_sentence(text).is_none(), "{text:?}");
+        }
+    }
 
     #[test]
     fn recognizes_existing_discussion_example() {
