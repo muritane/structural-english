@@ -4,6 +4,7 @@
 use crate::grammar::{recognize_modal_clause, ClauseKind, Role};
 use crate::lexical::{classify, lex, CharacterKind, Lexeme, LexemeKind};
 use crate::terminated_word_indices;
+use crate::lexicon::{candidates, WordClass};
 use std::io::{self, Write};
 use std::ops::Range;
 
@@ -27,11 +28,13 @@ pub struct Node {
     pub kind: NodeKind,
     pub span: Range<usize>,
     pub children: Vec<Node>,
+    /// Possible word classes in the inventory; not contextual assignments.
+    pub candidates: &'static [WordClass],
 }
 
 impl Node {
     fn new(kind: NodeKind, span: Range<usize>, children: Vec<Node>) -> Self {
-        Self { kind, span, children }
+        Self { kind, span, children, candidates: &[] }
     }
 
     fn wrap(self, kind: NodeKind) -> Self {
@@ -49,7 +52,11 @@ fn lexical_node(token: &Lexeme<'_>) -> Node {
         let start = token.start + offset;
         Node::new(NodeKind::Character(classify(c)), start..start + c.len_utf8(), vec![])
     }).collect();
-    Node::new(NodeKind::Lexeme(token.kind), token.start..token.end(), children)
+    let mut node = Node::new(NodeKind::Lexeme(token.kind), token.start..token.end(), children);
+    if token.kind == LexemeKind::Word {
+        node.candidates = candidates(token.text);
+    }
+    node
 }
 
 fn segment(tokens: &[Lexeme<'_>]) -> Node {
@@ -135,6 +142,13 @@ fn render(node: &Node, source: &str, out: &mut impl Write, prefix: &str,
         write!(out, " {preview:?}")?;
         if chars.next().is_some() { write!(out, "…")?; }
     }
+    if node.kind == NodeKind::Lexeme(LexemeKind::Word) {
+        if node.candidates.is_empty() {
+            write!(out, " [classes: unlisted]")?;
+        } else {
+            write!(out, " [candidates: {:?}]", node.candidates)?;
+        }
+    }
     writeln!(out)?;
     let next_prefix = if root { String::new() } else {
         format!("{prefix}{}", if last { "    " } else { "│   " })
@@ -199,6 +213,32 @@ mod tests {
         let view = String::from_utf8(bytes).unwrap();
         assert!(view.contains("Subject"));
         assert!(view.contains("Unresolved"));
+    }
+
+    #[test]
+    fn lexical_candidates_survive_unresolved_clause() {
+        let source = "I for sure can help.";
+        let root = analyze(source);
+        assert!(find(&root, NodeKind::Unresolved).is_some());
+        assert!(find(&root, NodeKind::Subject).is_none());
+        let mut bytes = vec![];
+        write_tree(&root, source, &mut bytes).unwrap();
+        let view = String::from_utf8(bytes).unwrap();
+        assert!(view.contains("\"I\" [candidates: [PersonalPronoun]]"));
+        assert!(view.contains("\"can\" [candidates: [ModalAuxiliary, Noun, Verb]]"));
+        assert!(view.contains("\"help\" [candidates: [Noun, Verb]]"));
+        check_partition(&root, source);
+    }
+
+    #[test]
+    fn unlisted_word_is_not_discarded() {
+        let source = "I cann help.";
+        let root = analyze(source);
+        let mut bytes = vec![];
+        write_tree(&root, source, &mut bytes).unwrap();
+        let view = String::from_utf8(bytes).unwrap();
+        assert!(view.contains("\"cann\" [classes: unlisted]"));
+        check_partition(&root, source);
     }
 
     #[test]
