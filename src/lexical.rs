@@ -122,7 +122,7 @@ mod tests {
 
     #[test]
     fn composes_letters_into_word_forms() {
-        for form in ["d", "do", "dog", "dogs", "Dogs", "DOGS"] {
+        for form in ["a", "am", "I", "help", "Help", "HELP"] {
             let tokens = lex(form);
             assert_eq!(tokens.len(), 1);
             assert_eq!(tokens[0].kind, LexemeKind::Word);
@@ -133,17 +133,17 @@ mod tests {
     #[test]
     fn recognizes_word_and_separator_boundaries() {
         use LexemeKind::*;
-        let tokens = lex("Dogs can bark.");
+        let tokens = lex("I can help.");
         let actual: Vec<_> = tokens.iter().map(|t| (t.kind, t.text)).collect();
         assert_eq!(actual, [
-            (Word, "Dogs"), (HorizontalSpace, " "), (Word, "can"),
-            (HorizontalSpace, " "), (Word, "bark"), (Punctuation, "."),
+            (Word, "I"), (HorizontalSpace, " "), (Word, "can"),
+            (HorizontalSpace, " "), (Word, "help"), (Punctuation, "."),
         ]);
     }
 
     #[test]
     fn preserves_every_byte_and_offset() {
-        let source = "  Dogs\tcan bark.\r\n“é🙂” 42";
+        let source = "  I\tcan help.\r\n“é🙂” 42";
         let tokens = lex(source);
         let mut next = 0;
         for token in &tokens {
