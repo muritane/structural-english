@@ -3,6 +3,8 @@
 
 pub mod lexical;
 pub mod lexicon;
+pub mod morphology;
+pub mod inspection;
 pub mod grammar;
 pub mod tree;
 use lexical::{lex, Lexeme, LexemeKind};
