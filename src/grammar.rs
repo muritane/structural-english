@@ -1,5 +1,5 @@
 //! A deliberately narrow clause grammar grounded in elementary English.
-use crate::lexical::{Lexeme, LexemeKind};
+use crate::{lexical::Lexeme, terminated_word_indices};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClauseKind {
@@ -38,29 +38,16 @@ pub const BASE_VERBS: &[&str] = &[
 /// Input must already satisfy the terminated word-sequence production.
 /// The grammar checks no capitalization, truth, modality sense or discourse.
 pub fn recognize_modal_clause(tokens: &[Lexeme<'_>]) -> Option<Clause> {
-    let (last, body) = tokens.split_last()?;
-    let mut words = Vec::new();
-    let mut separated = true;
-    for (index, token) in body.iter().enumerate() {
-        match token.kind {
-            LexemeKind::HorizontalSpace => separated = true,
-            LexemeKind::Word if separated => {
-                words.push((index, token.text));
-                separated = false;
-            }
-            _ => return None,
-        }
-    }
-    let [(a, first), (b, second), (c, third)] = words.as_slice() else {
-        return None;
-    };
-    if last.kind != LexemeKind::Punctuation || !contains(BASE_VERBS, third) {
+    let (indices, terminator) = terminated_word_indices(tokens)?;
+    let [a, b, c] = indices.as_slice() else { return None; };
+    let (first, second, third) = (tokens[*a].text, tokens[*b].text, tokens[*c].text);
+    if !contains(BASE_VERBS, third) {
         return None;
     }
-    let (kind, first_role, second_role) = match last.text {
-        "." if contains(SUBJECT_PRONOUNS, first) && contains(MODALS, second) =>
+    let (kind, first_role, second_role) = match terminator {
+        '.' if contains(SUBJECT_PRONOUNS, first) && contains(MODALS, second) =>
             (ClauseKind::ModalDeclarative, Role::SubjectPronoun, Role::ModalAuxiliary),
-        "?" if contains(MODALS, first) && contains(SUBJECT_PRONOUNS, second) =>
+        '?' if contains(MODALS, first) && contains(SUBJECT_PRONOUNS, second) =>
             (ClauseKind::ModalInterrogative, Role::ModalAuxiliary, Role::SubjectPronoun),
         _ => return None,
     };
