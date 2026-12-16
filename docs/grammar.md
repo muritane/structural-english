@@ -1,4 +1,4 @@
-# Lexical and syntactic foundations — 0.2.0
+# Lexical and syntactic foundations — 0.3.0
 
 ## 1. Starting substrate
 
@@ -38,27 +38,24 @@ Lexeme          = Word | Digits | HorizontalSpace
 Source          = { Lexeme } ;
 ```
 
-Word, Digits and HorizontalSpace use maximal consecutive runs of their own class. LineBreak, Punctuation and Other are single scalar lexemes. Thus `d`, `do`, `dog`, `dogs` and `DOGS` are all Word instances, not declarations of five independent dictionary entries. They are distinct strings; grouping them under one production does not equate their meanings. The rules permit arbitrary finite alphabetic combinations, including strings not found in a dictionary.
+Word, Digits and HorizontalSpace use maximal consecutive runs of their own class. LineBreak, Punctuation and Other are single scalar lexemes. Thus `a`, `am`, `I`, `help` and `HELP` are all Word instances, not declarations of five independent dictionary entries. They are distinct strings; grouping them under one production does not equate their meanings. The rules permit arbitrary finite alphabetic combinations, including strings not found in a dictionary.
 
 A Word here is only a lexical word form. Apostrophes and hyphens are separate punctuation; contractions and compound word rules are not implemented. Digits are not evaluated as numbers. Recognition of punctuation does not automatically resolve its syntactic role.
 
 Every lexeme retains a borrowed source slice and its UTF-8 byte offset. The ordered slices reconstruct the source exactly, including whitespace and unrecognized scalars.
 
-## 4. Initial sentence production
+## 4. Initial terminated word-sequence production
 
 ```ebnf
-Terminator     = "." | "?" | "!" ;
-SimpleSentence = [ HorizontalSpace ], Word,
-                 { HorizontalSpace, Word },
-                 [ HorizontalSpace ], Terminator ;
-CanForm        = [ HorizontalSpace ], Word, HorizontalSpace,
-                 "can", HorizontalSpace, Word,
-                 [ HorizontalSpace ], "." ;
+Terminator             = "." | "?" | "!" ;
+TerminatedWordSequence = [ HorizontalSpace ], Word,
+                         { HorizontalSpace, Word },
+                         [ HorizontalSpace ], Terminator ;
 ```
 
-The whole input must match. These are narrow surface productions, not universal definitions of grammatical sentences. They do not require a capital initial letter; they permit horizontal padding before the first word and before the terminal punctuation. Trailing input, multiple sentences, internal punctuation and line breaks are not supported. The marker "can" is case sensitive. It is not a globally reserved English keyword.
+The whole input must match. This is a surface production, not a definition of grammatical sentences. It does not require a capital initial letter; it permits horizontal padding before the first word and before the terminal punctuation. Trailing input, multiple sentences, internal punctuation and line breaks are unsupported.
 
-For example, "Dogs can bark." first satisfies SimpleSentence. Its three words and period then satisfy CanForm. "Can dogs bark?" satisfies SimpleSentence but not CanForm. The compiler does not need to decide whether either expression refers to a true proposition. Nor does it need to infer subject, verb, capability, permission or a Rust trait.
+The British Council A1–A2 question forms lesson provides an affirmative/question pair (see [assessment](assessment.md)). Both match this production, but their grammatical roles and inversion are not yet analyzed. The old special-case recognizer is removed; no word has a special role at this layer.
 
 A period is a recognized character; a terminal period is a role within a production. A period in an abbreviation, decimal or quotation may have a different role. Those constructions remain outside this checkpoint. The rule does not split arbitrary prose at periods.
 
