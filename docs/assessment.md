@@ -20,9 +20,9 @@ The British Council organizes learning materials by proficiency bands; Cambridge
 | Character classification | Is this scalar an admitted letter, digit, separator or punctuation? | Implemented, unrun tests |
 | Lexical composition | Where does a maximal word form begin and end? | Implemented, unrun tests |
 | Surface composition | Does the input match the terminated word sequence production? | Implemented, unrun tests |
-| Word classes | Which classes are possible for a word form? | Not implemented |
-| Grammatical roles | Which role does a word have in this construction? | Not implemented |
-| Phrase and clause composition | Which grammatical constituents and relations occur? | Not implemented |
+| Word classes | Which classes are possible for a word form? | Restricted pronoun, modal and base-verb inventories |
+| Grammatical roles | Which role does a word have in this construction? | Restricted modal clause roles |
+| Phrase and clause composition | Which grammatical constituents and relations occur? | Two elementary clause productions; general phrases not implemented |
 | Agreement, tense, questions, negation and other constructions | Which rules apply and are their constraints satisfied? | Not implemented |
 | Mapping to Rust | Which executable representation is justified? | Not implemented |
 
@@ -30,7 +30,7 @@ This is a dependency-oriented assessment map, not a claim that human learners fo
 
 ## First externally grounded fixtures
 
-The British Council question-forms lesson gives the pair "I can help." and "Can I help?". At the current checkpoint, check only the lexical words, their positions and terminal punctuation. A later grammatical assessment should identify the modal auxiliary and distinguish the order of the subject and auxiliary. The surface form alone does not establish these roles.
+The British Council question-forms lesson gives the pair "I can help." and "Can I help?". The lexical tests check words, positions and terminal punctuation. Version 0.4.0 additionally checks the modal auxiliary, subject pronoun and base verb roles and the change in subject-auxiliary order. These roles follow from a restricted clause production, not the surface form alone.
 
 The same word form can belong to multiple grammatical classes: can may be a modal auxiliary, a noun or a lexical verb. A list of candidate modal forms is not sufficient to determine the role of every occurrence. Implement general grammatical rules rather than a recognizer named for a single example.
 
@@ -40,4 +40,4 @@ The present-simple lesson also includes "I'm a student." This remains unsupporte
 
 Record the capability under assessment, original source, expected output and unsupported cases. Tests for higher productions depend on lower-level rules. Deliberately altered contrast cases may isolate a boundary, but are not attributed to the teaching source. Do not count lexical acceptance as grammatical correctness. Do not make a test of English proficiency into a test of the truth of its payload.
 
-The current tests use a few published lesson examples, not the full interactive assessments or official exam answer keys. Expansion should follow independently specified grammatical topics and actual assessment material.
+The current tests use a few published lesson examples and derived contrast cases, not the full interactive assessments or official exam answer keys. Tree tests also check source-span partitioning, Unicode preservation, multiple provisional segments and unresolved text. Expansion should follow independently specified grammatical topics and actual assessment material.
