@@ -20,7 +20,7 @@ The British Council organizes learning materials by proficiency bands; Cambridge
 | Character classification | Is this scalar an admitted letter, digit, separator or punctuation? | Implemented, unrun tests |
 | Lexical composition | Where does a maximal word form begin and end? | Implemented, unrun tests |
 | Surface composition | Does the input match the terminated word sequence production? | Implemented, unrun tests |
-| Word classes | Which classes are possible for a word form? | Restricted pronoun, modal and base-verb inventories |
+| Word classes | Which classes are possible for a word form? | Independent finite inventory of candidate classes and admitted forms |
 | Grammatical roles | Which role does a word have in this construction? | Restricted modal clause roles |
 | Phrase and clause composition | Which grammatical constituents and relations occur? | Two elementary clause productions; general phrases not implemented |
 | Agreement, tense, questions, negation and other constructions | Which rules apply and are their constraints satisfied? | Not implemented |
@@ -32,7 +32,7 @@ This is a dependency-oriented assessment map, not a claim that human learners fo
 
 The British Council question-forms lesson gives the pair "I can help." and "Can I help?". The lexical tests check words, positions and terminal punctuation. Version 0.4.0 additionally checks the modal auxiliary, subject pronoun and base verb roles and the change in subject-auxiliary order. These roles follow from a restricted clause production, not the surface form alone.
 
-The same word form can belong to multiple grammatical classes: can may be a modal auxiliary, a noun or a lexical verb. A list of candidate modal forms is not sufficient to determine the role of every occurrence. Implement general grammatical rules rather than a recognizer named for a single example.
+Version 0.5.0 tests candidate classes independently of full clause recognition, including the user-observed unresolved inputs containing 'cann' and 'for sure'. It also checks inventory consistency and separates subject-pronoun forms from object forms and base verbs from inflected forms. The same word form can belong to multiple grammatical classes: can may be a modal auxiliary, a noun or a lexical verb. An inventory of candidate modal forms is not sufficient to determine the role of every occurrence. Implement general grammatical rules rather than a recognizer named for a single example.
 
 The present-simple lesson also includes "I'm a student." This remains unsupported by the current surface production because contractions have not yet been implemented. That is a concrete gap, not evidence that the source is ungrammatical.
 
