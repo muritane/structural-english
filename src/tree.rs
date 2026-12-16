@@ -1,0 +1,213 @@
+//! A source-preserving concrete syntax tree with optional grammatical roles.
+//! Candidate boundaries are deliberately limited, not a general sentence splitter.
+
+use crate::grammar::{recognize_modal_clause, ClauseKind, Role};
+use crate::lexical::{classify, lex, CharacterKind, Lexeme, LexemeKind};
+use crate::terminated_word_indices;
+use std::io::{self, Write};
+use std::ops::Range;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeKind {
+    Text,
+    Unresolved,
+    TerminatedWordSequence,
+    ModalDeclarative,
+    ModalInterrogative,
+    Subject,
+    PersonalPronoun,
+    ModalAuxiliary,
+    BaseVerb,
+    Lexeme(LexemeKind),
+    Character(CharacterKind),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Node {
+    pub kind: NodeKind,
+    pub span: Range<usize>,
+    pub children: Vec<Node>,
+}
+
+impl Node {
+    fn new(kind: NodeKind, span: Range<usize>, children: Vec<Node>) -> Self {
+        Self { kind, span, children }
+    }
+
+    fn wrap(self, kind: NodeKind) -> Self {
+        let span = self.span.clone();
+        Self::new(kind, span, vec![self])
+    }
+
+    pub fn text<'a>(&self, source: &'a str) -> &'a str {
+        &source[self.span.clone()]
+    }
+}
+
+fn lexical_node(token: &Lexeme<'_>) -> Node {
+    let children = token.text.char_indices().map(|(offset, c)| {
+        let start = token.start + offset;
+        Node::new(NodeKind::Character(classify(c)), start..start + c.len_utf8(), vec![])
+    }).collect();
+    Node::new(NodeKind::Lexeme(token.kind), token.start..token.end(), children)
+}
+
+fn segment(tokens: &[Lexeme<'_>]) -> Node {
+    let span = tokens[0].start..tokens[tokens.len() - 1].end();
+    let mut children: Vec<_> = tokens.iter().map(lexical_node).collect();
+    if terminated_word_indices(tokens).is_none() {
+        return Node::new(NodeKind::Unresolved, span, children);
+    }
+    if let Some(clause) = recognize_modal_clause(tokens) {
+        for (index, role) in clause.roles {
+            // Replace the lexical node with a wrapper, retaining the original.
+            let node = std::mem::replace(&mut children[index],
+                Node::new(NodeKind::Unresolved, 0..0, vec![]));
+            children[index] = match role {
+                Role::SubjectPronoun => node.wrap(NodeKind::PersonalPronoun).wrap(NodeKind::Subject),
+                Role::ModalAuxiliary => node.wrap(NodeKind::ModalAuxiliary),
+                Role::BaseVerb => node.wrap(NodeKind::BaseVerb),
+            };
+        }
+        let kind = match clause.kind {
+            ClauseKind::ModalDeclarative => NodeKind::ModalDeclarative,
+            ClauseKind::ModalInterrogative => NodeKind::ModalInterrogative,
+        };
+        children = vec![Node::new(kind, span.clone(), children)];
+    } else {
+        children = vec![Node::new(NodeKind::Unresolved, span.clone(), children)];
+    }
+    Node::new(NodeKind::TerminatedWordSequence, span, children)
+}
+
+fn whitespace(token: &Lexeme<'_>) -> bool {
+    matches!(token.kind, LexemeKind::HorizontalSpace | LexemeKind::LineBreak)
+}
+
+/// Decompose any UTF-8 input without dropping source bytes.
+/// A candidate ends at '.', '?' or '!' followed by whitespace or EOF.
+/// These are provisional surface boundaries, not guaranteed sentences.
+/// Whitespace between candidates is preserved at the Text level.
+pub fn analyze(source: &str) -> Node {
+    let tokens = lex(source);
+    let mut children = Vec::new();
+    let mut start = 0;
+    while start < tokens.len() {
+        if whitespace(&tokens[start]) {
+            children.push(lexical_node(&tokens[start]));
+            start += 1;
+            continue;
+        }
+        let mut end = start;
+        while end < tokens.len() {
+            let token = &tokens[end];
+            end += 1;
+            if token.kind == LexemeKind::Punctuation
+                && matches!(token.text, "." | "?" | "!")
+                && (end == tokens.len() || whitespace(&tokens[end]))
+            {
+                break;
+            }
+        }
+        children.push(segment(&tokens[start..end]));
+        start = end;
+    }
+    Node::new(NodeKind::Text, 0..source.len(), children)
+}
+
+fn label(kind: NodeKind) -> String {
+    match kind {
+        NodeKind::Lexeme(k) => format!("{k:?}"),
+        NodeKind::Character(k) => format!("{k:?}"),
+        _ => format!("{kind:?}"),
+    }
+}
+
+fn render(node: &Node, source: &str, out: &mut impl Write, prefix: &str,
+          last: bool, root: bool) -> io::Result<()> {
+    let connector = if root { "" } else if last { "└── " } else { "├── " };
+    let name = label(node.kind);
+    write!(out, "{prefix}{connector}{name} [{}..{}]", node.span.start, node.span.end)?;
+    if !root {
+        let text = node.text(source);
+        let mut chars = text.chars();
+        let preview: String = chars.by_ref().take(48).collect();
+        write!(out, " {preview:?}")?;
+        if chars.next().is_some() { write!(out, "…")?; }
+    }
+    writeln!(out)?;
+    let next_prefix = if root { String::new() } else {
+        format!("{prefix}{}", if last { "    " } else { "│   " })
+    };
+    for (i, child) in node.children.iter().enumerate() {
+        render(child, source, out, &next_prefix, i + 1 == node.children.len(), false)?;
+    }
+    Ok(())
+}
+
+/// Render a tree with byte ranges and escaped source excerpts.
+pub fn write_tree(root: &Node, source: &str, out: &mut impl Write) -> io::Result<()> {
+    render(root, source, out, "", true, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn find<'a>(node: &'a Node, kind: NodeKind) -> Option<&'a Node> {
+        if node.kind == kind { Some(node) }
+        else { node.children.iter().find_map(|child| find(child, kind)) }
+    }
+
+    fn check_partition(node: &Node, source: &str) {
+        assert!(source.is_char_boundary(node.span.start));
+        assert!(source.is_char_boundary(node.span.end));
+        if !node.children.is_empty() {
+            let mut next = node.span.start;
+            for child in &node.children {
+                assert_eq!(child.span.start, next);
+                check_partition(child, source);
+                next = child.span.end;
+            }
+            assert_eq!(next, node.span.end);
+        }
+    }
+
+    #[test]
+    fn subject_word_and_letter_share_a_source_span() {
+        let source = "I can help.";
+        let root = analyze(source);
+        let subject = find(&root, NodeKind::Subject).unwrap();
+        assert_eq!(subject.text(source), "I");
+        assert_eq!(subject.children[0].kind, NodeKind::PersonalPronoun);
+        let word = &subject.children[0].children[0];
+        assert_eq!(word.kind, NodeKind::Lexeme(LexemeKind::Word));
+        assert_eq!(word.children[0].kind, NodeKind::Character(CharacterKind::UppercaseLetter));
+        assert_eq!(word.span, subject.span);
+        check_partition(&root, source);
+    }
+
+    #[test]
+    fn multiple_candidates_and_unknown_text_are_retained() {
+        let source = "I can help.\nCan I help?\nI'm here. 🙂";
+        let root = analyze(source);
+        assert!(find(&root, NodeKind::ModalDeclarative).is_some());
+        assert!(find(&root, NodeKind::ModalInterrogative).is_some());
+        assert!(find(&root, NodeKind::Unresolved).is_some());
+        check_partition(&root, source);
+        let mut bytes = vec![];
+        write_tree(&root, source, &mut bytes).unwrap();
+        let view = String::from_utf8(bytes).unwrap();
+        assert!(view.contains("Subject"));
+        assert!(view.contains("Unresolved"));
+    }
+
+    #[test]
+    fn empty_input_and_non_sentence_are_preserved() {
+        let root = analyze("");
+        assert_eq!(root.span, 0..0);
+        assert!(root.children.is_empty());
+        let root = analyze("é🙂");
+        assert_eq!(root.children[0].kind, NodeKind::Unresolved);
+        check_partition(&root, "é🙂");
+    }
+}
