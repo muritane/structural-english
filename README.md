@@ -2,75 +2,60 @@
 
 **Incremental recognition of existing English structures and their correspondence with Rust.**
 
-The project begins with English that people already use. It does not require authors to learn a new grammar disguised as English, nor does it attempt to understand or compile unrestricted English from the beginning.
+The project is a written-language compiler developed against existing English, not a new syntax that authors must learn and not a program that tries to infer the truth of sentences.
 
-A grammar is a reusable system of constraints over variation. Rust already demonstrates how keywords, delimiters, positions and parameterized productions reduce the work required to recognize new expressions. We investigate corresponding structures that already occur in English.
+A grammar is a reusable system of constraints over variation. We acquire structural capabilities in dependency order, preserving distinctions and reusing previously implemented productions.
 
-## Development approach
+## Development and evaluation
 
-Learn incrementally, beginning with basic recurring expressions rather than sophisticated technical documents or an ambitious theory of meaning. The analogy is childhood language learning: start with limited capabilities and accumulate more through use. This is not a literal model of child language acquisition, which also involves meaning, social interaction and experience.
+Use existing English grammar teaching materials and graded exercises as external references. Begin with spelling, character composition, punctuation and elementary grammatical structures. Advance through established grammatical categories and compositions rather than choosing an arbitrary sentence as a language primitive.
 
-1. Begin with an existing expression.
-2. Identify a recurring structural construction.
-3. Establish which variation is admissible.
-4. Implement recognition and retain the original input.
-5. Check the boundary of the implementation.
-6. Extend when a concrete unresolved construction warrants it.
+See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.2.0
+## Current checkpoint — 0.3.0
 
-A dependency-free Rust library now establishes explicit lexical and syntactic rules in dependency order:
-
-```text
-UTF-8 source
-  -> Unicode scalar classification
-  -> lexical productions (word, digits, space, punctuation, ...)
-  -> simple sentence production
-  -> more specific constructions
-```
-
-See [the grammar specification](docs/grammar.md) for the exact admitted character sets, maximal-run rules and sentence boundaries. A word currently means a nonempty sequence of ASCII letters, not a dictionary entry or a resolved concept. Capitalization is preserved. Other Unicode scalars remain recoverable.
+A dependency-free Rust library recognizes character classes, lexical forms and a narrow terminated word-sequence production. See [the grammar specification](docs/grammar.md).
 
 ```rust
-use structural_english::{lexical::{lex, LexemeKind}, recognize_can};
+use structural_english::{lexical::{lex, LexemeKind}, recognize_terminated_words};
 
-let tokens = lex("Dogs can bark.");
+let tokens = lex("I can help.");
 assert_eq!(tokens[0].kind, LexemeKind::Word);
-assert_eq!(tokens[0].text, "Dogs");
+assert_eq!(tokens[0].text, "I");
 
-let result = recognize_can("Dogs can bark.").unwrap();
-assert_eq!(result.before_can, "Dogs");
-assert_eq!(result.after_can, "bark");
+let result = recognize_terminated_words("Can I help?").unwrap();
+assert_eq!(result.words, vec!["Can", "I", "help"]);
+assert_eq!(result.terminator, '?');
 ```
 
-The existing recognizer is now composed from the foundational rules. It does not infer a subject, trait, action, truth or real-world meaning. The initial sentence production is deliberately limited to word sequences with a terminal punctuation mark. It does not accept all grammatical English, interpret punctuation universally or split arbitrary documents into sentences.
+The example pair comes from the British Council's [A1–A2 question forms lesson](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms). The implementation does not yet identify modal verbs, subjects or grammatical inversion. Accepting a terminated word sequence is not a judgment of grammatical correctness.
+
+The former special-case recognizer has been removed. There is no sentence-specific rule for any particular modal verb.
 
 ```sh
 cargo test
 ```
 
-Tests cover exact character classes, lexical composition, source reconstruction and byte offsets, the sentence form, and supported and unsupported specific constructions. The implementation and tests have not been compiled or run in the publishing environment.
+Tests cover exact character classes, lexical composition, source reconstruction, byte offsets and the limited surface production. These tests have not been executed in the publishing environment.
 
 ## Responsibility separation
 
-- Preserve original UTF-8 input without requiring every character or construction to be interpreted.
-- Recognize whitelisted structures already occurring in English.
+- Preserve original UTF-8 input.
+- Recognize existing lexical and grammatical constructions through explicit rules.
+- Establish grammatical roles separately from lexical word forms.
 - Preserve relevant distinctions before choosing a Rust representation.
 - Map to Rust where a correspondence has been established.
-- Delegate Rust parsing, name resolution, typing, traits and compilation to Rust.
-- Establish empirical or intended behavior separately.
+- Delegate Rust syntax, names, types, traits and compilation to Rust.
+- Establish intended or empirical behavior separately.
 
-The current return types represent lexical and syntactic productions, not a universal English AST. Additional representations, parser dependencies, code generation or domain bindings should be introduced when an actual requirement justifies them.
-
-The longer-term objective includes recovering structure from existing English and Rust, comparing them and translating in either direction where supported. No general translation, execution or semantic alignment mechanism is implemented yet.
+The compiler's longer-term objective includes recovering structure from English and Rust, comparing them and translating in either direction where supported. No general translation, execution or semantic alignment mechanism is implemented.
 
 ## Connections
 
-- [Lexical and syntactic grammar](docs/grammar.md) — explicit initial productions and boundaries.
-- [Development direction](docs/direction.md) — scope, grounding, responsibility separation and iteration.
-- [Equivalence class constraint](https://github.com/muritane/equivalence-class-constraint) — theoretical foundation for constrained variation and the distinctions preserved by transformations.
-- [Constraint grammar discovery](https://github.com/muritane/constraint_grammar_discovery) — coordination through linguistic structures.
-- [de-law-rs](https://github.com/muritane/de_law_rs) — existing executable domain rules.
-- [Computational cultivation](https://github.com/muritane/computational-cultivation) — cumulative reuse of resolved relationships.
-
-**Discover existing structures. Constrain admissible variation. Implement reusable recognition. Delegate to Rust. Extend only when necessary.**
+- [Grammar](docs/grammar.md) — explicit initial productions.
+- [Assessment](docs/assessment.md) — externally grounded progression and test scope.
+- [Development direction](docs/direction.md) — responsibility separation and iteration.
+- [Equivalence class constraint](https://github.com/muritane/equivalence-class-constraint)
+- [Constraint grammar discovery](https://github.com/muritane/constraint_grammar_discovery)
+- [de-law-rs](https://github.com/muritane/de_law_rs)
+- [Computational cultivation](https://github.com/muritane/computational-cultivation)
