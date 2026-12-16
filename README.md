@@ -17,31 +17,39 @@ Learn incrementally, beginning with basic recurring expressions rather than soph
 5. Check the boundary of the implementation.
 6. Extend when a concrete unresolved construction warrants it.
 
-## First checkpoint — 0.1.0
+## Current checkpoint — 0.2.0
 
-A dependency-free Rust library recognizes one surface construction:
+A dependency-free Rust library now establishes explicit lexical and syntactic rules in dependency order:
 
 ```text
-Dogs can bark.
+UTF-8 source
+  -> Unicode scalar classification
+  -> lexical productions (word, digits, space, punctuation, ...)
+  -> simple sentence production
+  -> more specific constructions
 ```
 
+See [the grammar specification](docs/grammar.md) for the exact admitted character sets, maximal-run rules and sentence boundaries. A word currently means a nonempty sequence of ASCII letters, not a dictionary entry or a resolved concept. Capitalization is preserved. Other Unicode scalars remain recoverable.
+
 ```rust
-use structural_english::recognize_can;
+use structural_english::{lexical::{lex, LexemeKind}, recognize_can};
+
+let tokens = lex("Dogs can bark.");
+assert_eq!(tokens[0].kind, LexemeKind::Word);
+assert_eq!(tokens[0].text, "Dogs");
 
 let result = recognize_can("Dogs can bark.").unwrap();
 assert_eq!(result.before_can, "Dogs");
 assert_eq!(result.after_can, "bark");
 ```
 
-The current pattern is `X can Y.`, with single ASCII alphabetic words in the two slots, literal lowercase `can`, horizontal whitespace and a final period. Original text is retained. Other forms, including "A dog can bark." and "Can dogs bark?", return None. Unsupported does not mean incorrect English.
-
-The recognizer does not resolve what dogs are, whether "can" expresses capability or permission, what barking means, whether a statement is true, or what Rust implementation would correspond to it.
+The existing recognizer is now composed from the foundational rules. It does not infer a subject, trait, action, truth or real-world meaning. The initial sentence production is deliberately limited to word sequences with a terminal punctuation mark. It does not accept all grammatical English, interpret punctuation universally or split arbitrary documents into sentences.
 
 ```sh
 cargo test
 ```
 
-Tests specify the admitted construction, spacing, unsupported forms and separation of structural recognition from meaning. The initial implementation has not yet been compiled or run in the environment used to publish it.
+Tests cover exact character classes, lexical composition, source reconstruction and byte offsets, the sentence form, and supported and unsupported specific constructions. The implementation and tests have not been compiled or run in the publishing environment.
 
 ## Responsibility separation
 
@@ -52,12 +60,13 @@ Tests specify the admitted construction, spacing, unsupported forms and separati
 - Delegate Rust parsing, name resolution, typing, traits and compilation to Rust.
 - Establish empirical or intended behavior separately.
 
-The initial return type is a small Rust representation of one construction, not a universal English AST. Additional representations, parser dependencies, code generation or domain bindings should be introduced when an actual requirement justifies them.
+The current return types represent lexical and syntactic productions, not a universal English AST. Additional representations, parser dependencies, code generation or domain bindings should be introduced when an actual requirement justifies them.
 
 The longer-term objective includes recovering structure from existing English and Rust, comparing them and translating in either direction where supported. No general translation, execution or semantic alignment mechanism is implemented yet.
 
 ## Connections
 
+- [Lexical and syntactic grammar](docs/grammar.md) — explicit initial productions and boundaries.
 - [Development direction](docs/direction.md) — scope, grounding, responsibility separation and iteration.
 - [Equivalence class constraint](https://github.com/muritane/equivalence-class-constraint) — theoretical foundation for constrained variation and the distinctions preserved by transformations.
 - [Constraint grammar discovery](https://github.com/muritane/constraint_grammar_discovery) — coordination through linguistic structures.
