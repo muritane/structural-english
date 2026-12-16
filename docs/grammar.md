@@ -1,4 +1,4 @@
-# Lexical and syntactic foundations — 0.4.0
+# Lexical and syntactic foundations — 0.5.0
 
 ## 1. Starting substrate
 
@@ -59,7 +59,17 @@ The British Council A1–A2 question forms lesson provides an affirmative/questi
 
 A period is a recognized character; a terminal period is a role within a production. A period in an abbreviation, decimal or quotation may have a different role. Those constructions remain outside this checkpoint. The rule does not split arbitrary prose at periods.
 
-## 5. Elementary grammatical production
+## 5. Independent grammatical inventory
+
+The finite inventory in [lexicon.rs](../src/lexicon.rs) records known candidate classes for word forms, independently of clause recognition. An entry can record multiple classes and flags for an admitted subject-pronoun form or base-form lexical verb. A class candidate is not a contextual role. The inventory is intentionally incomplete; an unlisted word is neither an invalid word nor necessarily a misspelling.
+
+Lookup is ASCII-case-insensitive and does not normalize the retained source. Word nodes display the candidate set as metadata, not as overlapping children. The existing partition invariant of the source tree therefore remains unchanged.
+
+The inventory and grammar are versioned in Git. Expanding the known classes is a change to the implementation's coverage, not necessarily a change to English. No database, conjugation engine, automatic spelling correction or exception system is implemented.
+
+The distinction between word forms and possible word classes follows [Cambridge English Grammar Today: word classes and phrase classes](https://dictionary.cambridge.org/us/grammar/british-grammar/word-classes-and-phrase-). Individual entries are a manually maintained starter inventory, not imported dictionary records.
+
+## 6. Elementary grammatical production
 
 The current clause grammar recognizes these two forms on top of the terminated word sequence:
 
@@ -68,13 +78,13 @@ ModalDeclarative   = SubjectPronoun, ModalAuxiliary, BaseVerb, "." ;
 ModalInterrogative = ModalAuxiliary, SubjectPronoun, BaseVerb, "?" ;
 ```
 
-Adjacent words must be separated by horizontal space; the surface production governs optional horizontal padding. Subject-pronoun forms are I, you, he, she, it, we and they. Core modals are can, could, may, might, must, shall, should, will and would. The initial base-form verb vocabulary is help, swim, go, come, wait, work, sleep, speak, read, write and run. The latter is a finite starter vocabulary, not a complete dictionary. Matching is ASCII case-insensitive; capitalization correctness is not assessed.
+Adjacent words must be separated by horizontal space; the surface production governs optional horizontal padding. Subject-pronoun forms are I, you, he, she, it, we and they. Core modals are can, could, may, might, must, shall, should, will and would. Base-form verbs are selected from the shared inventory using its base_verb flag. This includes the original starter forms and can, will and book as lexical verbs. The inventory is not a complete dictionary. Matching is ASCII case-insensitive; capitalization correctness is not assessed.
 
 These are restricted clause productions. Objects, negation, noun-phrase subjects, additional auxiliaries and other grammatical constructions are unsupported. No semantic sense of the modal is inferred.
 
 Sources: [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns), [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases) (British Council).
 
-## 6. Text tree
+## 7. Text tree
 
 The root spans all input bytes. A provisional segment ends at a period, question mark or exclamation mark followed by whitespace or the end of input. Intersegment whitespace is retained at the root. A remaining unrecognized segment is Unresolved. This is a deliberately limited candidate-boundary rule; abbreviations, decimals, quoted material and dialogue require more grammar. A candidate is not asserted to be a grammatical sentence.
 
@@ -84,10 +94,10 @@ The tree is a concrete structural view, not a claim that every linguistic relati
 
 The current tree holds all input and nodes in memory, and rendering may generate much more text than the input. It has no arbitrary fixed document-length limit but is bounded by available resources; corpus-scale streaming and indexing are not yet implemented.
 
-## 7. Composition and checkpoints
+## 8. Composition and checkpoints
 
 The dependency order is encoding -> character classification -> lexical production -> syntactic production -> larger compositions. Each step uses the previous ones rather than hiding new assumptions in a special-case recognizer. An unsupported construction must not be mistaken for a supported one.
 
 Explicit rules are not a demand to reimplement Unicode, Rust or all English. Start with reusable infrastructure and a small admitted subset. Extend the grammar through concrete existing text when a relevant distinction becomes necessary. Tests record positive cases, variation boundaries and rejected inputs. Preserve versions so changes in admitted structures are visible.
 
-The next lexical or grammatical additions should be chosen from actual input. No semantic engine or code generation is needed to establish these foundations.
+The next lexical or grammatical additions should be chosen from actual input and established grammar references. No semantic engine or code generation is needed to establish these foundations.
