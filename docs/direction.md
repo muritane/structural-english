@@ -16,9 +16,9 @@ The theoretical grounding is [equivalence-class-constraint](https://github.com/m
 
 ## Current checkpoint: lexical and surface foundations
 
-Version 0.3.0 removes the special-case recognizer. The exact character, lexical and terminated word-sequence productions are specified in [grammar](grammar.md). The last production is not a grammatical sentence validator.
+Version 0.3.0 removed the special-case recognizer. Version 0.4.0 adds a general restricted modal clause production and a source-preserving text tree. The exact character, lexical and terminated word-sequence productions are specified in [grammar](grammar.md). The last production is not a grammatical sentence validator.
 
-Grammatical word classes, roles, phrases and clause constructions should be introduced through independently specified grammar learning objectives and test material. For example, recognizing a word form is not the same as determining whether it functions as a modal auxiliary in a clause.
+Further grammatical word classes, roles, phrases and clause constructions should be introduced through independently specified grammar learning objectives and test material. For example, recognizing a word form is not the same as determining whether it functions as a modal auxiliary in a clause.
 
 There is no general word taxonomy, ontology, semantic runtime or independent compiler at this stage. Unsupported text remains available. Lexical and grammatical recognition are the immediate work; meaning and executable correspondence are distinct later capabilities.
 
