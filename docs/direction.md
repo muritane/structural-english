@@ -4,7 +4,7 @@
 
 The input is English that already occurs in speech transcripts, documents, literature, learning materials, specifications and technical discussion. The objective is to recover reusable structures from those inputs, not to make authors write Rust disguised as English.
 
-The initial corpus is deliberately basic. A construction already encountered in the project discussion, "Dogs can bark.", is enough to begin. Progress can draw on the sort of simple examples used in language learning, expanding from repeated constructions to their combinations as actual inputs require. This is a development analogy, not a claim that children acquire language by first learning a formal grammar or that every child follows the same sequence.
+The initial corpus is deliberately basic. Use established graded English teaching and assessment material to select grammatical capabilities, not a subject-specific example to determine the grammar. See [assessment](assessment.md). This is a development analogy, not a claim that children acquire language by first learning a formal grammar or that every child follows the same sequence.
 
 ## The constraint
 
@@ -14,13 +14,11 @@ English also contains recurring patterns with recognizable constraints. The work
 
 The theoretical grounding is [equivalence-class-constraint](https://github.com/muritane/equivalence-class-constraint). Two expressions can instantiate the same construction while retaining different parameters. A projection onto a construction identifier can induce an equivalence class; the full representation can preserve the differences. Structural recognition does not establish semantic or physical equivalence.
 
-## Current checkpoint: lexical foundations before sentence recognition
+## Current checkpoint: lexical and surface foundations
 
-The earlier special-case recognizer assumed letters, words, separators and terminators. Version 0.2.0 establishes these explicitly, in dependency order, and builds the existing recognizer on them.
+Version 0.3.0 removes the special-case recognizer. The exact character, lexical and terminated word-sequence productions are specified in [grammar](grammar.md). The last production is not a grammatical sentence validator.
 
-See [the exact grammar](grammar.md) for the admitted character classes, lexical productions and initial sentence production. The same rules recognize d, do, dog and dogs as different instances of a Word production, without requiring a dictionary or a model of animals.
-
-The simple sentence production accepts a sequence of lexical words separated by horizontal space and a terminal period, question mark or exclamation mark. This is a limited syntactic form, not a universal definition of English sentences. The existing `X can Y.` recognizer now uses that production.
+Grammatical word classes, roles, phrases and clause constructions should be introduced through independently specified grammar learning objectives and test material. For example, recognizing a word form is not the same as determining whether it functions as a modal auxiliary in a clause.
 
 There is no general word taxonomy, ontology, semantic runtime or independent compiler at this stage. Unsupported text remains available. Lexical and grammatical recognition are the immediate work; meaning and executable correspondence are distinct later capabilities.
 
@@ -42,7 +40,7 @@ Use ordinary Rust types to represent extracted structures. Reuse existing Rust s
 
 The statement "My integer score in a test had value 'foo'." is not inherently a Rust variable declaration. It may refer to a field, a function result or a historical observation. Automatically generating a declaration would introduce a relationship not present in the source. Once a correspondence to a typed Rust assignment is actually established, Rust can reject a type mismatch without a redundant English type checker.
 
-A separate English AST or other intermediate representation may become necessary to preserve distinctions absent from the Rust AST. Do not prohibit it or introduce a universal tree preemptively. The first construction's Rust data type is already a minimal intermediate representation.
+A separate English AST or other intermediate representation may become necessary to preserve distinctions absent from the Rust AST. Do not prohibit it or introduce a universal tree preemptively. The current lexical and surface Rust data types are minimal intermediate representations.
 
 The longer-term direction is bidirectional correspondence: recover structural relationships from existing English and Rust, compare them, and generate the other representation where justified. The process is not assumed to be losslessly reversible. Retain source provenance and model versions.
 
