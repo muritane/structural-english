@@ -1,0 +1,8 @@
+/target/
+/.venv/
+/models/
+.env
+__pycache__/
+*.pyc
+*.pt
+*.onnx
