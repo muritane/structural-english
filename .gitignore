@@ -1,8 +1,9 @@
 /target/
-/.venv/
+.venv/
 /models/
 .env
 __pycache__/
 *.pyc
 *.pt
 *.onnx
+/.provider-logs/
