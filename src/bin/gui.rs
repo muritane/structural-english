@@ -1,10 +1,28 @@
 //! Local native GUI; all analysis uses the same Rust engine as the CLI.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 use eframe::egui;
 use structural_english::{
     inspection::write_inspection,
     model::{Model, DEFAULT_PATH},
     tree::{analyze_with, write_tree},
 };
+
+fn initial_config_path() -> String {
+    if std::path::Path::new(DEFAULT_PATH).is_file() {
+        return DEFAULT_PATH.into();
+    }
+    // A directly launched binary in target/debug or target/release can still
+    // locate its repository's editable config even from another directory.
+    if let Ok(exe) = std::env::current_exe() {
+        for parent in exe.ancestors().skip(1) {
+            let path = parent.join(DEFAULT_PATH);
+            if path.is_file() {
+                return path.to_string_lossy().into_owned();
+            }
+        }
+    }
+    DEFAULT_PATH.into()
+}
 
 struct Workbench {
     source: String,
@@ -24,7 +42,7 @@ impl Workbench {
     fn new() -> Self {
         let mut app = Self {
             source: "I can help. Can you help?\nI for sure can help.".into(),
-            config_path: DEFAULT_PATH.into(),
+            config_path: initial_config_path(),
             document_path: String::new(),
             model: None,
             active_config: String::new(),
