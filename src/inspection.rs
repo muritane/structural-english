@@ -1,11 +1,11 @@
 //! Inspect independent layers of knowledge about each source word occurrence.
 use crate::lexical::{classify, LexemeKind};
-use crate::morphology::personal_pronoun;
+use crate::lexicon::WordClass;
 use crate::tree::{Node, NodeKind};
 use std::io::{self, Write};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ResolvedRole { Subject, ModalAuxiliary, BaseVerb }
+enum ResolvedRole { Subject, Object, ModalAuxiliary, BaseVerb, Class(WordClass) }
 
 fn word(node: &Node, source: &str, role: Option<ResolvedRole>,
         out: &mut impl Write) -> io::Result<()> {
@@ -20,30 +20,33 @@ fn word(node: &Node, source: &str, role: Option<ResolvedRole>,
         "Unlisted".into()
     } else { format!("{:?}", node.candidates) }));
     let class = match role {
-        Some(ResolvedRole::Subject) => "PersonalPronoun",
-        Some(ResolvedRole::ModalAuxiliary) => "ModalAuxiliary",
-        Some(ResolvedRole::BaseVerb) => "Verb",
-        None => "Unresolved",
+        Some(ResolvedRole::Subject | ResolvedRole::Object) => "PersonalPronoun".into(),
+        Some(ResolvedRole::ModalAuxiliary) => "ModalAuxiliary".into(),
+        Some(ResolvedRole::BaseVerb) => "Verb".into(),
+        Some(ResolvedRole::Class(class)) => format!("{class:?}"),
+        None => "Unresolved".into(),
     };
-    fields.push(("Resolved word class", class.into()));
-    if let Some(features) = personal_pronoun(text) {
-        let confirmed = role == Some(ResolvedRole::Subject);
+    fields.push(("Resolved word class", class));
+    if let Some(features) = &node.pronoun {
+        let confirmed = matches!(role, Some(ResolvedRole::Subject | ResolvedRole::Object));
         fields.push(("Pronoun reading", if confirmed { "Resolved" } else { "Candidate" }.into()));
         fields.push(("Grammatical person", format!("{:?}", features.person)));
         fields.push(("Grammatical number candidates", format!("{:?}", features.numbers)));
         fields.push(("Grammatical case candidates", format!("{:?}", features.cases)));
         if confirmed {
-            fields.push(("Resolved grammatical case", "Subject".into()));
+            fields.push(("Resolved grammatical case", if role == Some(ResolvedRole::Subject) { "Subject" } else { "Object" }.into()));
         }
         fields.push(("Reference rule", format!("{:?}", features.reference)));
     }
     fields.push(("Grammatical role", match role {
         Some(ResolvedRole::Subject) => "Subject",
+        Some(ResolvedRole::Object) => "Object",
         Some(ResolvedRole::ModalAuxiliary) => "ModalAuxiliary",
         Some(ResolvedRole::BaseVerb) => "BaseVerb",
-        None => "Unresolved",
+        // Matching a class slot is not proof of a syntactic function.
+        Some(ResolvedRole::Class(_)) | None => "Unresolved",
     }.into()));
-    fields.push(("Actual referent", if personal_pronoun(text).is_some() {
+    fields.push(("Actual referent", if node.pronoun.is_some() {
         "Unresolved (no discourse context supplied)"
     } else { "Not assessed" }.into()));
     for (index, (label, value)) in fields.iter().enumerate() {
@@ -57,6 +60,8 @@ fn visit(node: &Node, source: &str, role: Option<ResolvedRole>,
          out: &mut impl Write) -> io::Result<()> {
     let role = match node.kind {
         NodeKind::Subject => Some(ResolvedRole::Subject),
+        NodeKind::Object => Some(ResolvedRole::Object),
+        NodeKind::Class(class) => Some(ResolvedRole::Class(class)),
         NodeKind::ModalAuxiliary => Some(ResolvedRole::ModalAuxiliary),
         NodeKind::BaseVerb => Some(ResolvedRole::BaseVerb),
         _ => role,
