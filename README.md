@@ -24,7 +24,15 @@ cargo run --features gui --bin structural-english-gui
 
 The native window uses egui/eframe. It contains editable source text, a text-file path and Open button, a language-configuration path and Reload config button, live analysis or manual Analyze, and independently scrollable, selectable Structure tree and Word inspection views. Both views use the same Rust analysis. No server, browser or AI service is required.
 
-The configuration defaults to `config/english.toml` relative to the working directory. To use the built executable from another directory, enter the appropriate configuration path in the window and reload. An invalid reload displays the error and retains the last valid model. The first GUI build downloads and compiles the optional GUI dependencies.
+The configuration defaults to `config/english.toml` relative to the working directory. The GUI also searches the executable's ancestor directories for that file, so a repository-local Windows build can be launched directly from Explorer. If necessary, enter the appropriate configuration path in the window and reload.
+
+To build once and launch without Cargo on Windows:
+
+```sh
+cargo build --release --features gui --bin structural-english-gui
+```
+
+Open `target/release/structural-english-gui.exe`. An invalid reload displays the error and retains the last valid model. The first GUI build downloads and compiles the optional GUI dependencies.
 
 ### Edit the language model
 
