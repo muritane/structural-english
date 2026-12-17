@@ -1,0 +1,137 @@
+# Runtime configuration: one inventory, reusable slot rules.
+# Forms are whitespace-separated ASCII word forms. No definitions of meaning.
+schema = 1
+
+[[pronouns]]
+forms = "I"
+person = "First"
+numbers = ["Singular"]
+cases = ["Subject"]
+reference = "Speaker"
+
+[[pronouns]]
+forms = "me"
+person = "First"
+numbers = ["Singular"]
+cases = ["Object"]
+reference = "Speaker"
+
+[[pronouns]]
+forms = "we"
+person = "First"
+numbers = ["Plural"]
+cases = ["Subject"]
+reference = "SpeakerGroup"
+
+[[pronouns]]
+forms = "us"
+person = "First"
+numbers = ["Plural"]
+cases = ["Object"]
+reference = "SpeakerGroup"
+
+[[pronouns]]
+forms = "you"
+person = "Second"
+numbers = ["Singular", "Plural"]
+cases = ["Subject", "Object"]
+reference = "Addressee"
+
+[[pronouns]]
+forms = "he she"
+person = "Third"
+numbers = ["Singular"]
+cases = ["Subject"]
+reference = "ContextDependent"
+
+[[pronouns]]
+forms = "him her"
+person = "Third"
+numbers = ["Singular"]
+cases = ["Object"]
+reference = "ContextDependent"
+
+[[pronouns]]
+forms = "it"
+person = "Third"
+numbers = ["Singular"]
+cases = ["Subject", "Object"]
+reference = "ContextDependentOrNonreferential"
+
+[[pronouns]]
+forms = "they"
+person = "Third"
+numbers = ["Singular", "Plural"]
+cases = ["Subject"]
+reference = "ContextDependent"
+
+[[pronouns]]
+forms = "them"
+person = "Third"
+numbers = ["Singular", "Plural"]
+cases = ["Object"]
+reference = "ContextDependent"
+
+# Groups merge positive class candidates; no duplicated pronoun flags.
+[[words]]
+forms = "can will"
+classes = ["ModalAuxiliary", "Noun", "Verb"]
+base_verb = true
+
+[[words]]
+forms = "could may shall should would"
+classes = ["ModalAuxiliary"]
+
+[[words]]
+forms = "might must"
+classes = ["ModalAuxiliary", "Noun"]
+
+[[words]]
+forms = "help swim go wait work sleep read run book"
+classes = ["Noun", "Verb"]
+base_verb = true
+
+[[words]]
+forms = "come speak write"
+classes = ["Verb"]
+base_verb = true
+
+[[words]]
+forms = "helps"
+classes = ["Verb"]
+
+[[words]]
+forms = "for"
+classes = ["Preposition", "Conjunction"]
+
+[[words]]
+forms = "sure"
+classes = ["Adjective", "Adverb"]
+
+[[words]]
+forms = "the a an her"
+classes = ["Determiner"]
+
+[[words]]
+forms = "and or"
+classes = ["Conjunction"]
+
+[[words]]
+forms = "not"
+classes = ["Particle", "Adverb"]
+
+[[words]]
+forms = "student"
+classes = ["Noun"]
+
+# Each rule is a complete terminated word-sequence pattern.
+# Slots are typed constraints defined in the matching engine.
+[[rules]]
+name = "ModalDeclarative"
+terminator = "."
+slots = ["SubjectPronoun", "ModalAuxiliary", "BaseVerb"]
+
+[[rules]]
+name = "ModalInterrogative"
+terminator = "?"
+slots = ["ModalAuxiliary", "SubjectPronoun", "BaseVerb"]
