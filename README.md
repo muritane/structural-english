@@ -12,38 +12,40 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.8.0: HTTP workbench
+## Current checkpoint — 0.9.0: independent HTTP providers
 
-The GUI now has **Language** and **HTTP providers** views. Language remains the local structural compiler. The provider view loads [config/providers.toml](config/providers.toml), explicitly invokes a configured HTTP endpoint on demand, and displays the returned JSON, mapped text, input description and endpoint. Results stay in an in-memory history. Use extracted text in Language to run the existing grammar analysis; no model-specific parsing logic is added to the Rust compiler.
-
-### Try it without recognition models
-
-In one terminal (Python 3 required, no packages for this test):
-
-```sh
-python adapters/server.py
-```
-
-In another:
+The Rust workbench acts as the coordinator. No single Python server or shared Python environment is required. The provider registry [config/providers.toml](config/providers.toml) describes local or remote endpoints. The GUI can start and stop each configured local process on demand, check its health and advertised API contract, invoke it and inspect the response. No process starts on config load.
 
 ```sh
 cargo run --features gui --bin structural-english-gui
 ```
 
-Select HTTP providers, choose health and press Invoke provider. Then choose echo to round-trip the current Language source. Use extracted text in Language to inspect the returned text. Calls only occur when explicitly invoked.
+Select HTTP providers, choose echo, press Start service, Check service / contract, and Invoke provider. Python 3 is sufficient for this transport test. Other local providers need their own virtual environments and models; see the individual guides below.
 
-### Add recognition capabilities
+| Capability | Provider / documentation | Status |
+|---|---|---|
+| Transport verification | [Echo](docs/providers/echo.md) | Adapter |
+| Reading and writing | [Language engine](docs/providers/language.md) | Partial grammar |
+| Reading text in images | [Tesseract OCR](docs/providers/ocr.md) | Adapter |
+| Listening | [Vosk speech recognition](docs/providers/speech.md) | Adapter |
+| Detecting objects | [YOLO](docs/providers/yolo.md) | Adapter |
+| Speaking / audio output | [Speech synthesis](docs/providers/synthesis.md) | Planned |
+| Video and tracking | [Video processing](docs/providers/video.md) | Planned |
+| Painting, drawing, rendering | [Visual output](docs/providers/drawing.md) | Planned |
 
-The optional loopback service supplies adapters for Ultralytics YOLO object detection, Tesseract OCR and Vosk speech recognition. Install only the providers you want, and supply their model files. See [provider installation and HTTP configuration](docs/providers.md) for Windows-friendly commands, official download sources, supported inputs, remote API configuration and authentication.
+Adapter means code is present, not that model inference or a full assessment has passed. Each service runs on its own port and in its own process. Install only the capabilities needed for the task.
 
-The service runs independently from the workbench, caches loaded models while running and imports dependencies on demand. A remote HTTPS API can be configured instead. No external service or model is automatically installed or invoked.
+See [HTTP provider registry and validation](docs/providers.md) for configuration, process lifecycle, health checks, response field contracts, remote APIs and tests.
+
+See [English proficiency capability map](docs/proficiency.md) for CEFR reception, production, interaction and mediation, and Cambridge Pre-A1/A1 sample assessments. Detection, tracking, speech and drawing are supporting capabilities, not independent language proficiency levels. The system should be evaluated on completed tasks, not installed models.
 
 ```sh
 cargo test --features providers
 cargo check --features gui --bin structural-english-gui
+python -m unittest discover -s adapters -p "test_*.py"
 ```
 
-Rust compilation, GUI execution and model inference have not been verified in the publishing environment.
+Rust compilation, GUI execution and model inference remain unverified in the publishing environment.
 
 ## Language configuration and GUI
 
@@ -112,7 +114,8 @@ The compiler's longer-term objective includes recovering structure from English 
 
 ## Connections
 
-- [HTTP providers](docs/providers.md) — request contracts, local adapters and remote endpoints.
+- [HTTP providers](docs/providers.md) — independent services, request contracts and validation.
+- [English proficiency](docs/proficiency.md) — assessment-driven capability map.
 - [Grammar](docs/grammar.md) — explicit initial productions.
 - [Assessment](docs/assessment.md) — externally grounded progression and test scope.
 - [Development direction](docs/direction.md) — responsibility separation and iteration.
