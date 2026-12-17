@@ -237,7 +237,7 @@ mod tests {
     use std::{io::Write, net::TcpListener};
     #[test]
     fn config_is_valid() {
-        assert_eq!(parse_config(include_str!("../config/providers.toml")).unwrap().len(), 3);
+        assert_eq!(parse_config(include_str!("../config/providers.toml")).unwrap().len(), 5);
     }
     #[test]
     fn local_http_json_and_pointer() {
