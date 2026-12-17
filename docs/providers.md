@@ -1,122 +1,85 @@
-# HTTP providers and installation
+# Independent HTTP providers
 
-The workbench invokes external capabilities only when you press Invoke provider. It does not install software, start servers, train models, or automatically send input. Local and remote implementations use the same HTTP interface. Each response is kept as JSON with the provider ID, endpoint, input description and HTTP status; text extraction is configured separately. Results are in memory for the current session, not a persistent evidence store.
+Version 0.9.0 replaces the combined recognition process with independent HTTP services. The Rust workbench itself is the coordinator: it reads the provider registry, starts explicitly selected local services when requested, validates their contracts and invokes their endpoints. A separate central server is not required for the desktop application.
 
-## 1. Verify the integration before installing models
-
-In a terminal at the repository root, run:
-
-```sh
-python adapters/server.py
-```
-
-This needs only Python 3, not any ML package. The service binds to 127.0.0.1:8765 and imports a recognition package only when its corresponding route is called. Keep this terminal open; Ctrl+C stops it.
-
-In another terminal:
+## Quick start
 
 ```sh
 cargo run --features gui --bin structural-english-gui
 ```
 
-Open HTTP providers, select health and click Invoke provider. A JSON response indicates the HTTP service is reachable, not that models are installed. Select echo and invoke it to send the current Language editor text through HTTP and return it unchanged. The returned text can be sent back to Language with Use extracted text in Language. The JSON result remains in history. This verifies the integration path independently of any recognition model.
+Open HTTP providers and select echo. Press Start service, then Check service / contract, then Invoke provider. Echo needs only Python 3. No recognition package or model is required. You can also launch echo manually from a terminal using python adapters/echo/server.py; do not start a second copy on the same port.
 
-## 2. Install only the capabilities you need
+## Independent installation guides
 
-Create an isolated Python environment if you want recognition providers. On Windows, Python 3.11 (64-bit) is a reasonable starting point; check compatibility with your chosen package versions. In Git Bash:
+| Provider | Port | Purpose | Guide |
+|---|---:|---|---|
+| echo | 8765 | Transport test | [Echo](providers/echo.md) |
+| yolo | 8766 | Object detection | [YOLO](providers/yolo.md) |
+| ocr | 8767 | Text recognition | [Tesseract](providers/ocr.md) |
+| speech | 8768 | Speech recognition | [Vosk](providers/speech.md) |
 
-```sh
-python -m venv .venv
-source .venv/Scripts/activate
-python -m pip install --upgrade pip
+Each recognition provider has its own server.py, requirements.txt, and .venv under adapters/<provider>/. Install only the providers you need. The shared transport and image helper contain no shared ML environment. Models remain outside Git. Separate processes allow different Python and package versions; they do not isolate OS libraries, GPU resources, or security privileges.
+
+Planned capabilities: [language and writing](providers/language.md), [speech synthesis](providers/synthesis.md), [video and tracking](providers/video.md), [drawing and visual output](providers/drawing.md). See the [English proficiency capability map](proficiency.md) for the assessment-driven rationale.
+
+## Configuration and lifecycle
+
+A provider registry entry includes the URL, method, input, encoding, optional authentication, response mappings and, for local services, an optional explicit launch specification. For example:
+
+```toml
+[[providers]]
+id = "speech"
+description = "Vosk speech recognition"
+url = "http://127.0.0.1:8768/transcribe"
+method = "POST"
+input = "file"
+encoding = "raw"
+content_type = "audio/wav"
+health_path = "/health"
+service = "speech"
+text_pointer = "/text"
+timeout_seconds = 180
+
+[providers.response_fields]
+"/text" = "string"
+"/observations" = "array"
+"/source_sha256" = "string"
+
+[providers.launch]
+windows = "adapters/speech/.venv/Scripts/python.exe"
+unix = "adapters/speech/.venv/bin/python"
+working_dir = ".."
+args = ["adapters/speech/server.py", "--port", "8768"]
 ```
 
-On Linux/macOS, activate with `source .venv/bin/activate`. If you already have a compatible environment, reuse it. Do not commit the environment, model weights, secrets or private source media. Restart the adapter in the environment after installing packages.
+The working directory is relative to the config file; interpreter paths with directory components are relative to that working directory. Single-component interpreter names use PATH. Each launch uses a program and argument array rather than a shell command. Only loopback endpoints with a health path and service identity may declare a launch.
 
-### A. Object detection — Ultralytics YOLO (optional)
+Loading configuration never starts processes, installs software, or sends network requests. Start service is an explicit action that executes the trusted configured program. Check service / contract probes the endpoint without sending source text or media. Invoke provider automatically performs the configured probe before uploading input. Stop service terminates only the process started by this workbench instance. A manually started or remote service is never stopped by the workbench. Stop workbench-owned services before reloading the registry. Owned processes are stopped when the workbench closes normally. Logs go to .provider-logs/<id>.log; an exited process is reported in the UI. Do not start a second instance on a port already occupied.
 
-Purpose: return candidate object classes, bounding boxes in image pixel coordinates and model confidence scores. The result is not an assertion of object identity.
+## Validation layers
 
-- [Installation and usage](https://docs.ultralytics.com/quickstart/)
-- [Python prediction and result schema](https://docs.ultralytics.com/modes/predict/)
-- [YOLO11 models](https://docs.ultralytics.com/models/yolo11/)
-- [Ultralytics licensing](https://www.ultralytics.com/license) — review AGPL-3.0 or commercial licensing as applicable.
+1. Configuration: schema, unique IDs, URL scheme, method/input/encoding combination, headers, timeout, response field types, launch eligibility.
+2. Launch: interpreter path, working directory, spawn errors, child exit status and log path.
+3. Reachability: GET the configured same-origin health path with a short timeout.
+4. Contract: for the bundled protocol, check service identity and schema version, advertised operation path, method, input kind, encoding, content type, declared response fields and text mapping.
+5. Readiness: check installation/model paths and, for OCR, Tesseract executable and English trained data. These are shallow checks, not successful inference tests.
+6. Invocation: HTTP status, response size, JSON parsing, required field presence/types and mapped text type.
 
-```sh
-python -m pip install ultralytics
-mkdir -p models
-```
+A service that is reachable may still be unready. A ready service can still fail on an actual input or while loading a model. The client refuses to treat a failed contract as a successful observation. Results with successful response contracts remain in the session history. No arbitrary OpenAPI specification parsing or full JSON Schema validation is implemented.
 
-Download the official detection weights yolo11n.pt from the model documentation or official Ultralytics assets release. Save the file as models/yolo11n.pt. The adapter will not download weights on your behalf. Use only trusted weights; loading a PyTorch checkpoint can involve executable serialization.
+The bundled services advertise one operation through GET /health using JSON fields schema, service, ready, problems and contracts. Each contract declares path, method, input, encoding, content_type and response_fields (JSON Pointer to type). Supported response types are string, array, object, number, boolean and null. Field types are shallow; array element shape, coordinate validity and model accuracy are not certified.
 
-Start the adapter:
+## Remote APIs
 
-```sh
-python adapters/server.py --yolo-weights models/yolo11n.pt
-```
+Omit launch for an independently hosted endpoint. Use HTTPS unless you explicitly accept insecure HTTP on a trusted network. A third-party service need not use our health protocol. Omit health_path for an API without a health route; use health_path without service for a generic JSON reachability check. Only set service when the endpoint implements the bundled contract advertisement. The client still validates configured response fields during actual calls.
 
-Select yolo, enter the path of a local PNG/JPEG and invoke it. The adapter runs CPU inference with default confidence threshold 0.25 (change with --confidence). It reports the image dimensions, model filename, engine version, pixel-coordinate boxes and scores. No GPU is required by this configuration, but speed depends on hardware. The Python/PyTorch runtime may be substantially larger than the weight file.
-
-### B. Image text recognition — Tesseract (optional)
-
-Purpose: recognize written words in images, retaining word boxes and OCR scores, then pass reconstructed text to the language compiler.
-
-- [Tesseract installation](https://tesseract-ocr.github.io/tessdoc/Installation.html)
-- [Windows installer information (UB Mannheim)](https://github.com/UB-Mannheim/tesseract/wiki)
-- [Python interface](https://github.com/madmaze/pytesseract)
-
-Install the native Tesseract engine and English trained data, then:
-
-```sh
-python -m pip install pytesseract pillow
-```
-
-Ensure tesseract is on PATH, or provide its actual installed path, e.g.:
-
-```sh
-python adapters/server.py --tesseract "C:/Program Files/Tesseract-OCR/tesseract.exe"
-```
-
-Select ocr and invoke it with an image. Words and boxes remain in the JSON; the returned text joins recognized words within detected lines. This is not a lossless reconstruction of the original layout. OCR scores use the engine's own 0–100 scale.
-
-### C. Speech recognition — Vosk (optional)
-
-Purpose: transcribe English speech and retain recognized word time intervals and model confidence scores.
-
-- [Vosk installation](https://alphacephei.com/vosk/install)
-- [Vosk models](https://alphacephei.com/vosk/models)
-- [Python example](https://github.com/alphacep/vosk-api/blob/master/python/example/test_simple.py)
-
-```sh
-python -m pip install vosk
-mkdir -p models
-```
-
-Download and extract vosk-model-small-en-us-0.15 from the official models page into models/vosk-model-small-en-us-0.15. This starter English model is approximately 40 MB according to the provider's listing. Start:
-
-```sh
-python adapters/server.py --vosk-model models/vosk-model-small-en-us-0.15
-```
-
-The current adapter takes mono 16-bit PCM WAV at 16 kHz. If necessary, use an existing media conversion utility such as [FFmpeg](https://ffmpeg.org/download.html):
-
-```sh
-ffmpeg -i recording.mp3 -ac 1 -ar 16000 -c:a pcm_s16le recording.wav
-```
-
-Select speech and invoke it with recording.wav. The response retains segment results and recognized words with timestamps in seconds. Text is joined from recognized segments without invented punctuation. The language compiler may therefore recognize individual words while leaving a complete clause unresolved.
-
-All three recognition providers can use the same adapter process. If needed, combine the command-line options for your model paths. No packages for an unused provider are required. The server checks missing dependencies or model paths at invocation.
-
-## 3. Configure an existing remote or local API
-
-Edit config/providers.toml and click Reload in the HTTP providers view. Each provider declares its request contract. Loading this file does not send anything.
-
-Example (illustrative endpoint only; replace with the actual service URL and contract):
+Illustrative configuration; replace the URL and fields with the real API contract:
 
 ```toml
 [[providers]]
 id = "external-transcription"
-description = "A remote speech recognition endpoint"
+description = "Remote speech recognition"
 url = "https://api.example.com/transcribe"
 method = "POST"
 input = "file"
@@ -129,41 +92,18 @@ timeout_seconds = 180
 
 [providers.fields]
 language = "en"
+
+[providers.response_fields]
+"/result/text" = "string"
 ```
 
-The current client supports GET without input; POST with raw text or file bytes; POST with JSON static fields plus an optional top-level text field; and POST multipart text or file uploads. Multipart static fields must be strings. JSON fields can contain TOML-compatible values. APIs that require other methods, nested dynamic values, streaming, binary responses, asynchronous jobs, WebSockets or OAuth flows need an adapter or later extension. HTTP does not by itself make every API's contract interchangeable.
+The current client supports GET without input; POST raw text/file; POST JSON static fields plus an optional top-level text field; and POST multipart text/file with string static fields. Static nonsecret headers can be set in providers.headers. Use providers.header_env to map a header name to an environment variable or bearer_env for Authorization Bearer. Do not store credentials in the registry or endpoint URLs. Set environment variables before launching the workbench.
 
-For a JSON text provider:
+Other methods, arbitrary nested dynamic inputs, OAuth flows, streaming, binary outputs and asynchronous job APIs require additional adapters or client extensions. No input is automatically uploaded. Review the endpoint and potential fees/privacy implications. Redirects are disabled, input is limited to 32 MiB, and responses to 8 MiB. The local HTTP adapters bind only to 127.0.0.1 and are unauthenticated, not production-hardened servers.
 
-```toml
-[[providers]]
-id = "text-service"
-description = "Illustrative JSON text service"
-url = "https://api.example.com/analyze"
-method = "POST"
-input = "text"
-encoding = "json"
-input_field = "text"
-text_pointer = "/result/text"
+## Integration and tests
 
-[providers.fields]
-language = "en"
-```
-
-Static nonsecret headers can be supplied under [providers.headers]. For an API key in a custom header, use [providers.header_env] with the header name mapped to the environment variable name:
-
-```toml
-[providers.header_env]
-"X-API-Key" = "SERVICE_API_KEY"
-```
-
-Set secrets in the environment before launching the workbench, not in the repository or endpoint URL. For example in Git Bash, read -rs SERVICE_API_KEY; export SERVICE_API_KEY. The bearer_env option builds an Authorization Bearer header. The API's JSON response is shown even if the configured RFC 6901 JSON Pointer does not resolve to a string. No credentials are required for the bundled loopback service.
-
-HTTPS is required by default for non-loopback hosts; explicit allow_insecure_http = true is available for a trusted private network without TLS. Redirects are disabled. The client enforces 32 MiB input, 8 MiB response and bounded timeouts. Review the endpoint, input and contract before invoking it: remote services may receive private media or charge fees. Do not embed secrets in URL query strings. The bundled adapter is deliberately loopback-only, unauthenticated and not production hardened. For remote deployment use an appropriately authenticated TLS service; do not simply expose its port publicly.
-
-## 4. Integration boundaries
-
-The workbench retains the JSON response and can explicitly transfer a mapped text field to the existing Language editor, replacing its content. A result from OCR or speech is a derived text source with its own UTF-8 byte coordinates, not the original image or waveform. The local adapter includes the input SHA-256 digest, engine/model metadata where applicable, and original provider coordinates. Object detection results are currently inspected as JSON, not drawn as bounding-box overlays. The system does not yet align individual grammar nodes with timestamps or image boxes, infer entity identity, automatically orchestrate multi-provider pipelines, or solve A1 assessments.
+The workbench can transfer extracted text to Language explicitly, retaining the provider JSON in history. OCR and speech text have derived byte coordinates rather than original pixel/time coordinates. Recognition outputs retain source SHA-256, coordinates and engine metadata as applicable. Cross-modal alignment, graphical overlays, automatic pipeline scheduling, persistent result storage and full proficiency evaluation are not implemented.
 
 ```sh
 cargo test --features providers
@@ -171,4 +111,4 @@ cargo check --features gui --bin structural-english-gui
 python -m unittest discover -s adapters -p "test_*.py"
 ```
 
-The Rust tests include provider configuration validation and a local HTTP JSON fixture. The Python smoke test uses only the standard library. The publishing environment has no Rust toolchain, and actual GUI operation and recognition inference have not been verified there.
+The Rust tests cover configuration, a local HTTP fixture and required response fields. The Python smoke tests cover echo, health metadata, rejected media types and missing installations. Actual recognition inference and GUI operation require verification in the target environment.
