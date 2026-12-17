@@ -55,3 +55,7 @@ Reuse existing domain implementations such as [de-law-rs](https://github.com/mur
 The project is related to [constraint grammar discovery](https://github.com/muritane/constraint_grammar_discovery), [diagnostic resolution](https://github.com/muritane/diagnostic-resolution), [operational map generation](https://github.com/muritane/operational_map_generation) and [computational cultivation](https://github.com/muritane/computational-cultivation).
 
 No general claim about the tractability of unrestricted English, automatic program generation or complete semantic alignment has been established.
+
+## External capabilities — 0.8.0
+
+The HTTP workbench separates provider execution from structural interpretation. Requests and response text mappings are configured independently of the language model. Object detections, OCR and speech observations remain attributable to their producing endpoint and source; no cross-modal identity or meaning is inferred. See [providers](providers.md). Recognition engines need not be reimplemented in Rust.
