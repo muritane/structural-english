@@ -12,70 +12,50 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.6.0: layered word inspection
+## Current checkpoint — 0.7.0: configurable workbench
+
+### Start the desktop GUI
+
+From the repository root:
+
+```sh
+cargo run --features gui --bin structural-english-gui
+```
+
+The native window uses egui/eframe. It contains editable source text, a text-file path and Open button, a language-configuration path and Reload config button, live analysis or manual Analyze, and independently scrollable, selectable Structure tree and Word inspection views. Both views use the same Rust analysis. No server, browser or AI service is required.
+
+The configuration defaults to `config/english.toml` relative to the working directory. To use the built executable from another directory, enter the appropriate configuration path in the window and reload. An invalid reload displays the error and retains the last valid model. The first GUI build downloads and compiles the optional GUI dependencies.
+
+### Edit the language model
+
+The [runtime TOML configuration](config/english.toml) contains the word-class groups, personal-pronoun features and ordered grammatical productions. For example, append a word to an existing group with the same class and form constraints, or add a new group:
+
+```toml
+[[words]]
+forms = "fish"
+classes = ["Noun", "Verb"]
+base_verb = true
+```
+
+Save the file and press Reload config. The existing modal clause production can now recognize `I can fish.`, without changing Rust source or rebuilding. This is a deliberately small inventory, not a full dictionary. See [configuration](docs/configuration.md) for rule syntax, validation, and limits.
+
+### CLI and tests
 
 ```sh
 cargo test
 cargo run -- "I can help."
 cargo run -- --inspect "I can help."
-cargo run -- --inspect "I for sure can help."
-cargo run -- --inspect --file document.txt
-cargo run -- "I can help. Can I help?"
-cargo run -- " I for sure can help. "
-cargo run -- " I cann help. "
-cargo run -- --file document.txt
+cargo run -- --config config/english.toml --inspect --file document.txt
+cargo check --features gui --bin structural-english-gui
 ```
 
-With no arguments, the executable reads UTF-8 from standard input until EOF. Example of the expected tree (abbreviated):
+The CLI loads the config from disk on each invocation; library callers can use an explicit Model or the bundled immutable snapshot for convenience. With no arguments the CLI reads UTF-8 from stdin. The GUI is an optional Cargo feature, so the CLI does not need to compile graphical dependencies.
 
-```text
-Text [0..11]
-└── TerminatedWordSequence [0..11] "I can help."
-    └── ModalDeclarative [0..11] "I can help."
-        ├── Subject [0..1] "I"
-        │   └── PersonalPronoun [0..1] "I"
-        │       └── Word [0..1] "I" [candidates: [PersonalPronoun]]
-        │           └── UppercaseLetter [0..1] "I"
-        ├── HorizontalSpace [1..2] " "
-        │   └── HorizontalSpace [1..2] " "
-        ├── ModalAuxiliary [2..5] "can"
-        │   └── Word [2..5] "can" [candidates: [ModalAuxiliary, Noun, Verb]]
-        ...
-```
+The existing tree and inspection views retain UTF-8 byte ranges, character and lexical classes, candidate grammatical classes, personal-pronoun features and contextual roles. Unsupported structures remain visible; competing matching productions are reported without assigning a unique role. Reference rules do not bind actual entities.
 
-Byte ranges are half-open UTF-8 offsets into the original source. All children partition their parent span; role wrappers preserve the same span. Unsupported structures are explicitly Unresolved, with their lexical and character children retained. Multiple provisional text segments can be inspected in one tree.
+Only the data and the currently supported ordered-slot patterns are configurable. Rust still implements character classification, tokenization, surface boundaries, typed slot constraints and the matching algorithm. A new grammatical mechanism (recursive phrases, agreement, morphology, etc.) may still need a new implementation. The current model is not a full English grammar or English-to-Rust executable translator.
 
-Version 0.5.0 adds a shared, independent [grammatical inventory](src/lexicon.rs). Every Word node now shows its known candidate classes even when its surrounding clause is Unresolved. An absent entry is displayed as `[classes: unlisted]`; this is not a spelling diagnosis. For example, an unresolved clause containing "can" still exposes modal auxiliary, noun and verb candidates. A resolved clause selects a contextual role while retaining the other known possibilities at the lexical layer.
-
-The inventory is a small typed Rust table under Git version control, not an exhaustive dictionary. No database or morphology engine has been introduced. The clause grammar now queries the same table instead of maintaining separate word lists.
-
-The first grammatical production distinguishes a subject pronoun, a modal auxiliary and a known base-form verb in a declarative clause or its corresponding inverted question. This reuses the grammatical classes from the British Council's [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns) and [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases). It is not a general English parser, sentence splitter, dictionary, or semantic evaluator.
-
-See [grammar](docs/grammar.md) for exact rules and [assessment](docs/assessment.md) for capabilities and limitations. The tree is constructed in memory for finite UTF-8 input; processing large corpora will require incremental I/O, storage and boundary handling. The implementation and tests have not been run in the publishing environment.
-
-### Layered inspection
-
-The optional `--inspect` flag prints one record per word occurrence, rather than a containment tree. It reads the same analysis, not a second parser. For the first word of `I can help.`, the expected output is:
-
-```text
-"I" [0..1]
-├── Characters: 'I': UppercaseLetter
-├── Lexical form: Word
-├── Word class candidates: [PersonalPronoun]
-├── Resolved word class: PersonalPronoun
-├── Pronoun reading: Resolved
-├── Grammatical person: First
-├── Grammatical number candidates: [Singular]
-├── Grammatical case candidates: [Subject]
-├── Resolved grammatical case: Subject
-├── Reference rule: Speaker
-├── Grammatical role: Subject
-└── Actual referent: Unresolved (no discourse context supplied)
-```
-
-The [morphology module](src/morphology.rs) records personal-pronoun features and reference rules. In unresolved constructions, features are explicitly marked as a candidate pronoun reading; grammatical roles remain unresolved. Ambiguity is retained: `you` can be singular or plural and subject or object; `they` can refer to one or multiple individuals; `it` can be referential or nonreferential. The number alternatives for `they` describe possible referents, not a change to its ordinary agreement pattern. No discourse bindings, verb conjugation, or executable semantic resolution are implemented.
-
-Default output remains the full source-preserving tree. Severity levels such as info, warning, error and fatal are deferred until the relevant stage and its requirements are defined. A missing lexical entry, unsupported syntax and unbound referent are different results, not interchangeable errors. See [inspection](docs/inspection.md).
+Tests exercise runtime loading, validation, adding a word and a rule, ambiguous productions, source preservation and existing inspection behavior. Version 0.7.0 has not been compiled or run in the publishing environment.
 
 ## Responsibility separation
 
