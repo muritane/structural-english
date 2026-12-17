@@ -2,7 +2,7 @@
 use reqwest::{blocking::{Client, multipart}, header::{HeaderName, HeaderValue}, Method, Url};
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use std::{collections::{BTreeMap, BTreeSet}, fs, io::Read, path::Path, time::Duration};
+use std::{collections::{BTreeMap, BTreeSet}, fs, io::Read, path::{Path, PathBuf}, process::{Child, Command, Stdio}, time::Duration};
 
 pub const DEFAULT_PATH: &str = "config/providers.toml";
 const MAX_INPUT: u64 = 32 * 1024 * 1024;
@@ -18,6 +18,15 @@ pub enum Encoding { None, Raw, Json, Multipart }
 
 fn timeout() -> u64 { 120 }
 fn field() -> String { "input".into() }
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    pub windows: String,
+    pub unix: String,
+    pub working_dir: String,
+    pub args: Vec<String>,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,6 +52,11 @@ pub struct Provider {
     pub timeout_seconds: u64,
     #[serde(default)]
     pub allow_insecure_http: bool,
+    pub health_path: Option<String>,
+    pub service: Option<String>,
+    #[serde(default)]
+    pub response_fields: BTreeMap<String, String>,
+    pub launch: Option<Launch>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +88,26 @@ impl Provider {
         let loopback = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]" | "::1"));
         if url.scheme() != "https" && !(url.scheme() == "http" && (loopback || self.allow_insecure_http)) {
             return Err("Use HTTPS for remote providers (or explicitly allow insecure HTTP)".into());
+        }
+        if self.health_path.as_ref().is_some_and(|p| !p.starts_with('/') || p.starts_with("//") || p.contains('?') || p.contains('#')) {
+            return Err("health_path must be a same-origin absolute path without query or fragment".into());
+        }
+        if self.service.is_some() && self.health_path.is_none() {
+            return Err("service requires health_path".into());
+        }
+        if let Some(launch) = &self.launch {
+            if !loopback || self.health_path.is_none() || self.service.is_none() {
+                return Err("Launch requires a loopback endpoint, health_path and service identity".into());
+            }
+            if launch.windows.trim().is_empty() || launch.unix.trim().is_empty() || launch.working_dir.trim().is_empty() {
+                return Err("Launch needs programs and working directory".into());
+            }
+        }
+        for (pointer, ty) in &self.response_fields {
+            if (!pointer.is_empty() && !pointer.starts_with('/')) ||
+                !matches!(ty.as_str(), "string" | "array" | "object" | "number" | "boolean" | "null") {
+                return Err(format!("Invalid response field contract: {pointer:?} = {ty:?}"));
+            }
         }
         if !(1..=600).contains(&self.timeout_seconds) { return Err("Timeout must be 1–600 seconds".into()); }
         if !matches!((self.method.as_str(), self.input, self.encoding),
@@ -143,7 +177,131 @@ fn read_file(path: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Start only after explicit user action; no shell, auto-install or remote launch.
+/// Paths are resolved relative to the active configuration file and working_dir.
+pub fn launch(p: &Provider, config_path: &str) -> Result<Child, String> {
+    p.validate()?;
+    let spec = p.launch.as_ref().ok_or("No local launch configured")?;
+    let config = fs::canonicalize(config_path).map_err(|e| format!("Config path: {e}"))?;
+    let dir = config.parent().ok_or("Missing config parent")?.join(&spec.working_dir);
+    let dir = fs::canonicalize(dir).map_err(|e| format!("Working directory: {e}"))?;
+    let program = if cfg!(windows) { &spec.windows } else { &spec.unix };
+    let path = PathBuf::from(program);
+    let executable = if path.components().count() > 1 || path.is_absolute() {
+        let path = dir.join(path);
+        if !path.is_file() { return Err(format!("Interpreter not installed: {}", path.display())); }
+        path
+    } else { path };
+    let mut command = Command::new(executable);
+    command.args(&spec.args).current_dir(dir).stdin(Stdio::null())
+        .stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    command.spawn().map_err(|e| format!("Could not start {}: {e}", p.id))
+}
+
+fn json_type(v: &Value) -> &'static str {
+    match v {
+        Value::Null => "null", Value::Bool(_) => "boolean", Value::Number(_) => "number",
+        Value::String(_) => "string", Value::Array(_) => "array", Value::Object(_) => "object",
+    }
+}
+
+fn check_response(p: &Provider, value: &Value) -> Result<(), String> {
+    for (pointer, expected) in &p.response_fields {
+        match value.pointer(pointer) {
+            Some(found) if json_type(found) == expected => (),
+            Some(found) => return Err(format!("Response contract: {pointer} expected {expected}, found {}", json_type(found))),
+            None => return Err(format!("Response contract: missing {pointer}")),
+        }
+    }
+    if let Some(pointer) = &p.text_pointer {
+        if value.pointer(pointer).and_then(Value::as_str).is_none() {
+            return Err(format!("Response contract: text mapping {pointer:?} is missing or not a string"));
+        }
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+pub struct HealthReport {
+    pub ready: bool,
+    pub detail: String,
+}
+
+/// A health probe sends no user source or file. For our adapter protocol it
+/// also compares the advertised operation with the configured contract.
+pub fn probe(p: &Provider) -> Result<HealthReport, String> {
+    p.validate()?;
+    let path = p.health_path.as_ref().ok_or("No health endpoint configured")?;
+    let mut url = Url::parse(&p.url).map_err(|e| e.to_string())?;
+    let operation_path = url.path().to_owned();
+    url.set_path(path);
+    url.set_query(None);
+    let mut request = p.clone();
+    request.url = url.to_string();
+    request.method = "GET".into();
+    request.input = Input::None;
+    request.encoding = Encoding::None;
+    request.content_type = None;
+    request.fields.clear();
+    request.text_pointer = None;
+    request.response_fields.clear();
+    request.health_path = None;
+    request.service = None;
+    request.launch = None;
+    request.timeout_seconds = 10;
+    let outcome = invoke_raw(&request, Payload::None)?;
+    if let Some(service) = &p.service {
+        let v = &outcome.response;
+        if v["schema"].as_u64() != Some(1) || v["service"].as_str() != Some(service.as_str()) {
+            return Err(format!("Health contract: expected schema 1 and service {service:?}"));
+        }
+        let contracts = v["contracts"].as_array().ok_or("Health contract: missing contracts array")?;
+        let input = match p.input { Input::None => "none", Input::Text => "text", Input::File => "file" };
+        let encoding = match p.encoding { Encoding::None => "none", Encoding::Raw => "raw", Encoding::Json => "json", Encoding::Multipart => "multipart" };
+        let contract = contracts.iter().find(|c|
+            c["path"].as_str() == Some(operation_path.as_str()) &&
+            c["method"].as_str() == Some(p.method.as_str()) &&
+            c["input"].as_str() == Some(input) &&
+            c["encoding"].as_str() == Some(encoding) &&
+            c["content_type"].as_str() == p.content_type.as_deref()
+        ).ok_or("Health contract: configured path, method, input, encoding or content type not advertised")?;
+        let fields = contract["response_fields"].as_object().ok_or("Health contract: missing response_fields")?;
+        for (pointer, expected) in &p.response_fields {
+            if fields.get(pointer).and_then(Value::as_str) != Some(expected.as_str()) {
+                return Err(format!("Health contract: {pointer} = {expected} not advertised"));
+            }
+        }
+        if let Some(pointer) = &p.text_pointer {
+            if fields.get(pointer).and_then(Value::as_str) != Some("string") {
+                return Err(format!("Health contract: text mapping {pointer:?} not advertised as string"));
+            }
+        }
+        let ready = v["ready"].as_bool().ok_or("Health contract: missing ready boolean")?;
+        let detail = if ready { "Reachable; advertised contract matches; dependency checks passed".into() }
+            else { format!("Not ready: {}", v["problems"]) };
+        Ok(HealthReport { ready, detail })
+    } else {
+        Ok(HealthReport { ready: true, detail: "Health endpoint returned JSON; operation contract not advertised or verified".into() })
+    }
+}
+
 pub fn invoke(p: &Provider, payload: Payload) -> Result<Outcome, String> {
+    p.validate()?;
+    if p.health_path.is_some() {
+        let report = probe(p)?;
+        if !report.ready { return Err(report.detail); }
+    }
+    let outcome = invoke_raw(p, payload)?;
+    check_response(p, &outcome.response)?;
+    Ok(outcome)
+}
+
+fn invoke_raw(p: &Provider, payload: Payload) -> Result<Outcome, String> {
     p.validate()?;
     let input_description = match (&payload, p.input) {
         (Payload::None, Input::None) => "No input".into(),
@@ -237,7 +395,7 @@ mod tests {
     use std::{io::Write, net::TcpListener};
     #[test]
     fn config_is_valid() {
-        assert_eq!(parse_config(include_str!("../config/providers.toml")).unwrap().len(), 5);
+        assert_eq!(parse_config(include_str!("../config/providers.toml")).unwrap().len(), 4);
     }
     #[test]
     fn local_http_json_and_pointer() {
@@ -270,6 +428,14 @@ text_pointer = "/text"
         assert_eq!(result.text.as_deref(), Some("I can help."));
         assert_eq!(result.http_status, 200);
         worker.join().unwrap();
+    }
+    #[test]
+    fn response_contract_rejects_missing_or_wrong_type() {
+        let config = parse_config(include_str!("../config/providers.toml")).unwrap();
+        let echo = &config[0];
+        assert!(check_response(echo, &serde_json::json!({"text": "I", "source_sha256": "abc"})).is_ok());
+        assert!(check_response(echo, &serde_json::json!({"text": 4, "source_sha256": "abc"})).is_err());
+        assert!(check_response(echo, &serde_json::json!({"text": "I"})).is_err());
     }
     #[test]
     fn refuses_remote_plain_http_by_default() {
