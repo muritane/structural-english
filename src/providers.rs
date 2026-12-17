@@ -179,7 +179,7 @@ fn read_file(path: &str) -> Result<Vec<u8>, String> {
 
 /// Start only after explicit user action; no shell, auto-install or remote launch.
 /// Paths are resolved relative to the active configuration file and working_dir.
-pub fn launch(p: &Provider, config_path: &str) -> Result<Child, String> {
+pub fn launch(p: &Provider, config_path: &str) -> Result<(Child, PathBuf), String> {
     p.validate()?;
     let spec = p.launch.as_ref().ok_or("No local launch configured")?;
     let config = fs::canonicalize(config_path).map_err(|e| format!("Config path: {e}"))?;
@@ -192,15 +192,24 @@ pub fn launch(p: &Provider, config_path: &str) -> Result<Child, String> {
         if !path.is_file() { return Err(format!("Interpreter not installed: {}", path.display())); }
         path
     } else { path };
+    if !p.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err("Local launch id must contain ASCII letters, digits, hyphens or underscores".into());
+    }
+    let logs = dir.join(".provider-logs");
+    fs::create_dir_all(&logs).map_err(|e| format!("Log directory: {e}"))?;
+    let log_path = logs.join(format!("{}.log", p.id));
+    let log = fs::File::create(&log_path).map_err(|e| format!("Provider log: {e}"))?;
+    let stderr = log.try_clone().map_err(|e| e.to_string())?;
     let mut command = Command::new(executable);
     command.args(&spec.args).current_dir(dir).stdin(Stdio::null())
-        .stdout(Stdio::null()).stderr(Stdio::null());
+        .stdout(Stdio::from(log)).stderr(Stdio::from(stderr));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
-    command.spawn().map_err(|e| format!("Could not start {}: {e}", p.id))
+    let child = command.spawn().map_err(|e| format!("Could not start {}: {e}", p.id))?;
+    Ok((child, log_path))
 }
 
 fn json_type(v: &Value) -> &'static str {
@@ -213,7 +222,7 @@ fn json_type(v: &Value) -> &'static str {
 fn check_response(p: &Provider, value: &Value) -> Result<(), String> {
     for (pointer, expected) in &p.response_fields {
         match value.pointer(pointer) {
-            Some(found) if json_type(found) == expected => (),
+            Some(found) if json_type(found) == expected.as_str() => (),
             Some(found) => return Err(format!("Response contract: {pointer} expected {expected}, found {}", json_type(found))),
             None => return Err(format!("Response contract: missing {pointer}")),
         }
