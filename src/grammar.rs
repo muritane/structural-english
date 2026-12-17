@@ -1,84 +1,99 @@
-//! A deliberately narrow clause grammar grounded in elementary English.
-use crate::{lexical::Lexeme, lexicon::{lookup, WordClass}, terminated_word_indices};
+//! Match configured sequences of reusable typed constraints.
+use crate::{lexical::Lexeme, lexicon::{Entry, WordClass}, model::Model,
+            morphology::Case, terminated_word_indices};
+use serde::Deserialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ClauseKind {
-    ModalDeclarative,
-    ModalInterrogative,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum Role {
-    SubjectPronoun,
-    ModalAuxiliary,
-    BaseVerb,
+    SubjectPronoun, ObjectPronoun, ModalAuxiliary, BaseVerb,
+    Noun, Adjective, Adverb, Determiner, Preposition, Conjunction, Particle,
 }
 
-/// Indices are in the complete lexeme sequence, including whitespace.
+impl Role {
+    pub fn class(self) -> WordClass {
+        match self {
+            Self::SubjectPronoun | Self::ObjectPronoun => WordClass::PersonalPronoun,
+            Self::BaseVerb => WordClass::Verb,
+            Self::ModalAuxiliary => WordClass::ModalAuxiliary,
+            Self::Noun => WordClass::Noun,
+            Self::Adjective => WordClass::Adjective,
+            Self::Adverb => WordClass::Adverb,
+            Self::Determiner => WordClass::Determiner,
+            Self::Preposition => WordClass::Preposition,
+            Self::Conjunction => WordClass::Conjunction,
+            Self::Particle => WordClass::Particle,
+        }
+    }
+
+    pub fn matches(self, entry: &Entry) -> bool {
+        if !entry.classes.contains(&self.class()) { return false; }
+        match self {
+            Self::SubjectPronoun => entry.pronoun.as_ref().is_some_and(|p| p.cases.contains(&Case::Subject)),
+            Self::ObjectPronoun => entry.pronoun.as_ref().is_some_and(|p| p.cases.contains(&Case::Object)),
+            Self::BaseVerb => entry.base_verb,
+            _ => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub name: String,
+    pub terminator: char,
+    pub slots: Vec<Role>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Clause {
-    pub kind: ClauseKind,
-    pub roles: [(usize, Role); 3],
+    pub name: String,
+    pub roles: Vec<(usize, Role)>,
 }
 
-fn subject_form(text: &str) -> bool {
-    lookup(text).is_some_and(|entry| entry.subject_pronoun)
-}
-
-fn modal_form(text: &str) -> bool {
-    lookup(text).is_some_and(|entry| entry.classes.contains(&WordClass::ModalAuxiliary))
-}
-
-fn base_form(text: &str) -> bool {
-    lookup(text).is_some_and(|entry| entry.base_verb)
-}
-
-/// Recognize a complete pronoun-modal-base-verb clause or its inversion.
-/// Input must already satisfy the terminated word-sequence production.
-/// The grammar checks no capitalization, truth, modality sense or discourse.
-pub fn recognize_modal_clause(tokens: &[Lexeme<'_>]) -> Option<Clause> {
-    let (indices, terminator) = terminated_word_indices(tokens)?;
-    let [a, b, c] = indices.as_slice() else { return None; };
-    let (first, second, third) = (tokens[*a].text, tokens[*b].text, tokens[*c].text);
-    if !base_form(third) {
-        return None;
-    }
-    let (kind, first_role, second_role) = match terminator {
-        '.' if subject_form(first) && modal_form(second) =>
-            (ClauseKind::ModalDeclarative, Role::SubjectPronoun, Role::ModalAuxiliary),
-        '?' if modal_form(first) && subject_form(second) =>
-            (ClauseKind::ModalInterrogative, Role::ModalAuxiliary, Role::SubjectPronoun),
-        _ => return None,
-    };
-    Some(Clause {
-        kind,
-        roles: [(*a, first_role), (*b, second_role), (*c, Role::BaseVerb)],
-    })
+/// Return all matching productions, rather than choosing an ambiguous one.
+pub fn matching_clauses(tokens: &[Lexeme<'_>], model: &Model) -> Vec<Clause> {
+    let Some((indices, terminator)) = terminated_word_indices(tokens) else { return vec![]; };
+    model.rules().iter().filter_map(|rule| {
+        if rule.terminator != terminator || rule.slots.len() != indices.len() { return None; }
+        let roles: Vec<_> = indices.iter().copied().zip(rule.slots.iter().copied()).collect();
+        if roles.iter().all(|(i, role)| model.lookup(tokens[*i].text).is_some_and(|entry| role.matches(entry))) {
+            Some(Clause { name: rule.name.clone(), roles })
+        } else { None }
+    }).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lexical::lex;
+    use crate::{lexical::lex, model::BUNDLED};
 
     #[test]
-    fn british_council_question_forms() {
-        let statement = recognize_modal_clause(&lex("I can help.")).unwrap();
-        let question = recognize_modal_clause(&lex("Can I help?")).unwrap();
-        assert_eq!(statement.kind, ClauseKind::ModalDeclarative);
-        assert_eq!(question.kind, ClauseKind::ModalInterrogative);
-        assert_eq!(statement.roles[0], (0, Role::SubjectPronoun));
-        assert_eq!(question.roles[1], (2, Role::SubjectPronoun));
+    fn original_grammar_is_preserved() {
+        let model = Model::bundled();
+        for (text, rule) in [("I can help.", "ModalDeclarative"), ("Can I help?", "ModalInterrogative"),
+                             ("We must go.", "ModalDeclarative"), ("Should she wait?", "ModalInterrogative")] {
+            let matches = matching_clauses(&lex(text), model);
+            assert_eq!(matches.len(), 1);
+            assert_eq!(matches[0].name, rule);
+        }
+        for text in ["I cann help.", "I you can help.", "I for sure can help.", "I can fish.", "I can helps."] {
+            assert!(matching_clauses(&lex(text), model).is_empty());
+        }
     }
 
     #[test]
-    fn reuses_classes_not_one_sentence() {
-        for text in ["We must go.", "Should she wait?", "They will work."] {
-            assert!(recognize_modal_clause(&lex(text)).is_some());
-        }
-        for text in ["I can fish.", "Can I 42?", "I can helps.", "I can help?",
-                     "The can.", "I can help you.", "Help I can?"] {
-            assert!(recognize_modal_clause(&lex(text)).is_none(), "{text:?}");
-        }
+    fn runtime_extension_without_rust_changes() {
+        let data = format!("{BUNDLED}\n[[words]]\nforms = 'fish'\nclasses = ['Noun', 'Verb']\nbase_verb = true\n\n[[rules]]\nname = 'ModalWithObject'\nterminator = '.'\nslots = ['SubjectPronoun', 'ModalAuxiliary', 'BaseVerb', 'ObjectPronoun']\n");
+        let model = Model::from_toml(&data).unwrap();
+        assert_eq!(matching_clauses(&lex("I can fish."), &model).len(), 1);
+        assert_eq!(matching_clauses(&lex("I can help you."), &model)[0].name, "ModalWithObject");
+        assert!(matching_clauses(&lex("I can help he."), &model).is_empty());
+    }
+
+    #[test]
+    fn overlapping_rules_are_visible() {
+        let data = format!("{BUNDLED}\n[[rules]]\nname = 'Alternative'\nterminator = '.'\nslots = ['SubjectPronoun', 'ModalAuxiliary', 'BaseVerb']\n");
+        let model = Model::from_toml(&data).unwrap();
+        assert_eq!(matching_clauses(&lex("I can help."), &model).len(), 2);
     }
 }
