@@ -1,7 +1,9 @@
 //! Explicit provider execution. No inference or network activity on startup.
 use eframe::egui;
-use std::{sync::mpsc::{self, Receiver, TryRecvError}, time::Duration};
+use std::{collections::BTreeMap, path::PathBuf, process::Child, sync::mpsc::{self, Receiver, TryRecvError}, time::Duration};
 use structural_english::providers::{self, Input, Outcome, Payload, Provider};
+
+enum JobResult { Invocation(Outcome), Check(providers::HealthReport) }
 
 pub struct ProviderView {
     config_path: String,
@@ -10,7 +12,10 @@ pub struct ProviderView {
     selected: usize,
     file: String,
     error: Option<String>,
-    pending: Option<Receiver<Result<Outcome, String>>>,
+    pending: Option<Receiver<Result<JobResult, String>>>,
+    pending_id: String,
+    status: BTreeMap<String, String>,
+    children: BTreeMap<String, (Child, PathBuf)>,
     history: Vec<Outcome>,
     viewed: usize,
 }
@@ -21,17 +26,23 @@ impl ProviderView {
             config_path: super::find_config_path(providers::DEFAULT_PATH),
             active_path: String::new(),
             providers: vec![], selected: 0, file: String::new(), error: None,
-            pending: None, history: vec![], viewed: 0,
+            pending: None, pending_id: String::new(), status: BTreeMap::new(),
+            children: BTreeMap::new(), history: vec![], viewed: 0,
         };
         view.reload();
         view
     }
 
     fn reload(&mut self) {
+        if !self.children.is_empty() {
+            self.error = Some("Stop workbench-started services before reloading configuration.".into());
+            return;
+        }
         match providers::load_config(&self.config_path) {
             Ok(config) => {
                 self.providers = config;
                 self.selected = 0;
+                self.status.clear();
                 self.active_path = self.config_path.clone();
                 self.error = None;
             }
@@ -55,23 +66,88 @@ impl ProviderView {
         let (tx, rx) = mpsc::channel();
         let ctx = ctx.clone();
         self.error = None;
+        self.pending_id = p.id.clone();
         self.pending = Some(rx);
         std::thread::spawn(move || {
-            let _ = tx.send(providers::invoke(&p, payload));
+            let _ = tx.send(providers::invoke(&p, payload).map(JobResult::Invocation));
             ctx.request_repaint();
         });
     }
 
+    fn check(&mut self, p: Provider, ctx: &egui::Context) {
+        let (tx, rx) = mpsc::channel();
+        self.pending_id = p.id.clone();
+        self.pending = Some(rx);
+        self.error = None;
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(providers::probe(&p).map(JobResult::Check));
+            ctx.request_repaint();
+        });
+    }
+
+    fn launch(&mut self, p: &Provider) {
+        if self.children.contains_key(&p.id) { return; }
+        match providers::launch(p, &self.active_path) {
+            Ok((child, log)) => {
+                self.status.insert(p.id.clone(), format!("Process started. Check readiness before use. Log: {}", log.display()));
+                self.children.insert(p.id.clone(), (child, log));
+                self.error = None;
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    fn stop(&mut self, id: &str) {
+        if let Some((child, log)) = self.children.get_mut(id) {
+            let result = child.try_wait().and_then(|state| {
+                if state.is_none() { child.kill()?; child.wait()?; }
+                Ok(())
+            });
+            match result {
+                Ok(()) => {
+                    let detail = format!("Stopped workbench-owned process. Log: {}", log.display());
+                    self.children.remove(id);
+                    self.status.insert(id.into(), detail);
+                    self.error = None;
+                }
+                Err(error) => self.error = Some(format!("Could not stop {id}: {error}")),
+            }
+        }
+    }
+
     pub fn poll(&mut self, ctx: &egui::Context) {
+        let mut exited = Vec::new();
+        for (id, (child, log)) in &mut self.children {
+            match child.try_wait() {
+                Ok(Some(code)) => {
+                    self.status.insert(id.clone(), format!("Process exited: {code}. Log: {}", log.display()));
+                    exited.push(id.clone());
+                }
+                Ok(None) => (),
+                Err(error) => {
+                    self.status.insert(id.clone(), format!("Could not query process: {error}"));
+                }
+            }
+        }
+        for id in exited { self.children.remove(&id); }
+        if !self.children.is_empty() { ctx.request_repaint_after(Duration::from_secs(1)); }
         let Some(rx) = &self.pending else { return; };
         match rx.try_recv() {
-            Ok(Ok(outcome)) => {
+            Ok(Ok(JobResult::Invocation(outcome))) => {
+                self.status.insert(self.pending_id.clone(), "Invocation succeeded; response contract checked".into());
                 self.history.push(outcome);
                 self.viewed = self.history.len() - 1;
                 self.pending = None;
                 self.error = None;
             }
+            Ok(Ok(JobResult::Check(report))) => {
+                self.status.insert(self.pending_id.clone(), report.detail);
+                self.pending = None;
+                self.error = None;
+            }
             Ok(Err(error)) => {
+                self.status.insert(self.pending_id.clone(), format!("Check or invocation failed: {error}"));
                 self.error = Some(error);
                 self.pending = None;
             }
@@ -100,8 +176,20 @@ impl ProviderView {
                         ui.selectable_value(&mut self.selected, i, &p.id);
                     }
                 });
-            if let Some(p) = self.providers.get(self.selected) {
+            if let Some(p) = self.providers.get(self.selected).cloned() {
                 ui.label(&p.description);
+                if let Some(status) = self.status.get(&p.id) { ui.label(status); }
+                ui.horizontal(|ui| {
+                    if p.launch.is_some() {
+                        if self.children.contains_key(&p.id) {
+                            if ui.button("Stop service").clicked() { self.stop(&p.id); }
+                        } else if ui.button("Start service").clicked() { self.launch(&p); }
+                    }
+                    if p.health_path.is_some() && ui.button("Check service / contract").clicked() { self.check(p.clone(), ctx); }
+                });
+                if p.launch.is_some() {
+                    ui.label("Start executes the trusted configured program locally; no installation is performed.");
+                }
                 ui.monospace(format!("{} {}", p.method, p.url));
                 match p.input {
                     Input::File => {
@@ -152,5 +240,16 @@ impl ProviderView {
             ui.label("No response yet. Start an installed service or configure an existing endpoint, then invoke it.");
         }
         use_text
+    }
+}
+
+impl Drop for ProviderView {
+    fn drop(&mut self) {
+        for (_, (child, _)) in &mut self.children {
+            if matches!(child.try_wait(), Ok(None)) {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
     }
 }
