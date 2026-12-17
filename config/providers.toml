@@ -2,6 +2,24 @@
 schema = 1
 
 [[providers]]
+id = "health"
+description = "Check whether the optional local service is reachable (no model needed)."
+url = "http://127.0.0.1:8765/health"
+method = "GET"
+input = "none"
+encoding = "none"
+
+[[providers]]
+id = "echo"
+description = "Return the current Language text unchanged, to test the HTTP integration without models."
+url = "http://127.0.0.1:8765/echo"
+method = "POST"
+input = "text"
+encoding = "raw"
+content_type = "text/plain; charset=utf-8"
+text_pointer = "/text"
+
+[[providers]]
 id = "yolo"
 description = "Object detection; boxes and model scores. Requires optional local Ultralytics adapter."
 url = "http://127.0.0.1:8765/detect"
