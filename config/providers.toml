@@ -1,0 +1,38 @@
+# Explicitly invoked, replaceable HTTP providers. No network request on load.
+schema = 1
+
+[[providers]]
+id = "yolo"
+description = "Object detection; boxes and model scores. Requires optional local Ultralytics adapter."
+url = "http://127.0.0.1:8765/detect"
+method = "POST"
+input = "file"
+encoding = "raw"
+content_type = "application/octet-stream"
+timeout_seconds = 180
+
+[[providers]]
+id = "ocr"
+description = "Image to text; word boxes and OCR scores. Requires Tesseract."
+url = "http://127.0.0.1:8765/ocr"
+method = "POST"
+input = "file"
+encoding = "raw"
+content_type = "application/octet-stream"
+text_pointer = "/text"
+timeout_seconds = 120
+
+[[providers]]
+id = "speech"
+description = "English speech recognition with word timestamps. Requires a Vosk model and mono PCM WAV."
+url = "http://127.0.0.1:8765/transcribe"
+method = "POST"
+input = "file"
+encoding = "raw"
+content_type = "audio/wav"
+text_pointer = "/text"
+timeout_seconds = 180
+
+# For another API, define the URL, method, encoding and output mapping.
+# Secrets are read from environment variables, not stored here.
+# See docs/providers.md for GET, JSON, multipart and authentication examples.
