@@ -2,6 +2,7 @@
 //! Neither lexical recognition nor syntactic recognition establishes meaning.
 
 pub mod lexical;
+pub mod model;
 pub mod lexicon;
 pub mod morphology;
 pub mod inspection;
