@@ -16,11 +16,13 @@ The theoretical grounding is [equivalence-class-constraint](https://github.com/m
 
 ## Current checkpoint: lexical and surface foundations
 
-Version 0.3.0 removed the special-case recognizer. Version 0.4.0 added a general restricted modal clause production and a source-preserving text tree. Version 0.5.0 separates a shared grammatical inventory from clause recognition, exposing candidate word classes in unresolved regions. The exact character, lexical and terminated word-sequence productions are specified in [grammar](grammar.md). The last production is not a grammatical sentence validator.
+Version 0.3.0 removed the special-case recognizer. Version 0.4.0 added a general restricted modal clause production and a source-preserving text tree. Version 0.5.0 separated a shared grammatical inventory from clause recognition, exposing candidate word classes in unresolved regions. Version 0.6.0 added pronoun features and layered inspection. Version 0.7.0 moves language data and finite clause productions into a runtime TOML model and adds a native graphical workbench. The exact character, lexical and terminated word-sequence productions are specified in [grammar](grammar.md). The last production is not a grammatical sentence validator.
 
 Further grammatical word classes, roles, phrases and clause constructions should be introduced through independently specified grammar learning objectives and test material. For example, recognizing a word form is not the same as determining whether it functions as a modal auxiliary in a clause.
 
 There is no general word taxonomy, ontology, semantic runtime or independent compiler at this stage. Unsupported text remains available. Lexical and grammatical recognition are the immediate work; meaning and executable correspondence are distinct later capabilities.
+
+The configuration is version-controlled data; the engine implements reusable typed constraints. A new word or supported slot sequence need not add a Rust function. See [configuration](configuration.md).
 
 ## Responsibility separation
 
