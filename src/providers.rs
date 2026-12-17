@@ -264,8 +264,11 @@ pub fn probe(p: &Provider) -> Result<HealthReport, String> {
     request.launch = None;
     request.timeout_seconds = 10;
     let outcome = invoke_raw(&request, Payload::None)?;
+    verify_health(p, &operation_path, &outcome.response)
+}
+
+fn verify_health(p: &Provider, operation_path: &str, v: &Value) -> Result<HealthReport, String> {
     if let Some(service) = &p.service {
-        let v = &outcome.response;
         if v["schema"].as_u64() != Some(1) || v["service"].as_str() != Some(service.as_str()) {
             return Err(format!("Health contract: expected schema 1 and service {service:?}"));
         }
@@ -273,7 +276,7 @@ pub fn probe(p: &Provider) -> Result<HealthReport, String> {
         let input = match p.input { Input::None => "none", Input::Text => "text", Input::File => "file" };
         let encoding = match p.encoding { Encoding::None => "none", Encoding::Raw => "raw", Encoding::Json => "json", Encoding::Multipart => "multipart" };
         let contract = contracts.iter().find(|c|
-            c["path"].as_str() == Some(operation_path.as_str()) &&
+            c["path"].as_str() == Some(operation_path) &&
             c["method"].as_str() == Some(p.method.as_str()) &&
             c["input"].as_str() == Some(input) &&
             c["encoding"].as_str() == Some(encoding) &&
@@ -437,6 +440,28 @@ text_pointer = "/text"
         assert_eq!(result.text.as_deref(), Some("I can help."));
         assert_eq!(result.http_status, 200);
         worker.join().unwrap();
+    }
+    #[test]
+    fn advertised_health_checks_identity_shape_and_readiness() {
+        let config = parse_config(include_str!("../config/providers.toml")).unwrap();
+        let echo = &config[0];
+        let mut health = serde_json::json!({
+            "schema": 1, "service": "echo", "ready": true, "problems": [],
+            "contracts": [{"path": "/echo", "method": "POST", "input": "text",
+                "encoding": "raw", "content_type": "text/plain; charset=utf-8",
+                "response_fields": {"/text": "string", "/source_sha256": "string"}}]
+        });
+        assert!(verify_health(echo, "/echo", &health).unwrap().ready);
+        assert!(verify_health(echo, "/wrong", &health).is_err());
+        health["ready"] = serde_json::json!(false);
+        health["problems"] = serde_json::json!(["missing dependency"]);
+        let report = verify_health(echo, "/echo", &health).unwrap();
+        assert!(!report.ready);
+        assert!(report.detail.contains("missing dependency"));
+        health["contracts"][0]["response_fields"]["/text"] = serde_json::json!("number");
+        assert!(verify_health(echo, "/echo", &health).is_err());
+        health["service"] = serde_json::json!("other");
+        assert!(verify_health(echo, "/echo", &health).is_err());
     }
     #[test]
     fn response_contract_rejects_missing_or_wrong_type() {
