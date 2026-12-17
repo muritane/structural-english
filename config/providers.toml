@@ -1,56 +1,99 @@
-# Explicitly invoked, replaceable HTTP providers. No network request on load.
+# No network or process launch on config load. Review before Start or Invoke.
 schema = 1
 
 [[providers]]
-id = "health"
-description = "Check whether the optional local service is reachable (no model needed)."
-url = "http://127.0.0.1:8765/health"
-method = "GET"
-input = "none"
-encoding = "none"
-
-[[providers]]
 id = "echo"
-description = "Return the current Language text unchanged, to test the HTTP integration without models."
+description = "Dependency-free text round trip"
 url = "http://127.0.0.1:8765/echo"
 method = "POST"
 input = "text"
 encoding = "raw"
 content_type = "text/plain; charset=utf-8"
+health_path = "/health"
+service = "echo"
+timeout_seconds = 120
 text_pointer = "/text"
+
+[providers.response_fields]
+"/text" = "string"
+"/source_sha256" = "string"
+
+[providers.launch]
+windows = "python"
+unix = "python3"
+working_dir = ".."
+args = ["adapters/echo/server.py", "--port", "8765"]
 
 [[providers]]
 id = "yolo"
-description = "Object detection; boxes and model scores. Requires optional local Ultralytics adapter."
-url = "http://127.0.0.1:8765/detect"
+description = "YOLO object detection (independent environment)"
+url = "http://127.0.0.1:8766/detect"
 method = "POST"
 input = "file"
 encoding = "raw"
 content_type = "application/octet-stream"
+health_path = "/health"
+service = "yolo"
 timeout_seconds = 180
+
+[providers.response_fields]
+"/observations" = "array"
+"/image_size_px" = "array"
+"/source_sha256" = "string"
+
+[providers.launch]
+windows = "adapters/yolo/.venv/Scripts/python.exe"
+unix = "adapters/yolo/.venv/bin/python"
+working_dir = ".."
+args = ["adapters/yolo/server.py", "--port", "8766"]
 
 [[providers]]
 id = "ocr"
-description = "Image to text; word boxes and OCR scores. Requires Tesseract."
-url = "http://127.0.0.1:8765/ocr"
+description = "Tesseract OCR (independent environment)"
+url = "http://127.0.0.1:8767/ocr"
 method = "POST"
 input = "file"
 encoding = "raw"
 content_type = "application/octet-stream"
-text_pointer = "/text"
+health_path = "/health"
+service = "ocr"
 timeout_seconds = 120
+text_pointer = "/text"
+
+[providers.response_fields]
+"/text" = "string"
+"/observations" = "array"
+"/image_size_px" = "array"
+"/source_sha256" = "string"
+
+[providers.launch]
+windows = "adapters/ocr/.venv/Scripts/python.exe"
+unix = "adapters/ocr/.venv/bin/python"
+working_dir = ".."
+args = ["adapters/ocr/server.py", "--port", "8767"]
 
 [[providers]]
 id = "speech"
-description = "English speech recognition with word timestamps. Requires a Vosk model and mono PCM WAV."
-url = "http://127.0.0.1:8765/transcribe"
+description = "Vosk speech recognition (independent environment)"
+url = "http://127.0.0.1:8768/transcribe"
 method = "POST"
 input = "file"
 encoding = "raw"
 content_type = "audio/wav"
-text_pointer = "/text"
+health_path = "/health"
+service = "speech"
 timeout_seconds = 180
+text_pointer = "/text"
 
-# For another API, define the URL, method, encoding and output mapping.
-# Secrets are read from environment variables, not stored here.
-# See docs/providers.md for GET, JSON, multipart and authentication examples.
+[providers.response_fields]
+"/text" = "string"
+"/observations" = "array"
+"/source_sha256" = "string"
+
+[providers.launch]
+windows = "adapters/speech/.venv/Scripts/python.exe"
+unix = "adapters/speech/.venv/bin/python"
+working_dir = ".."
+args = ["adapters/speech/server.py", "--port", "8768"]
+
+# Remote APIs omit launch. See docs/providers.md.
