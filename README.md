@@ -12,7 +12,40 @@ Use existing English grammar teaching materials and graded exercises as external
 
 See [assessment approach](docs/assessment.md) for sources, the distinction between lexical and grammatical assessment, and what is currently unsupported. CEFR levels guide selection of material; passing a few grammar tests does not establish a CEFR proficiency level.
 
-## Current checkpoint — 0.7.0: configurable workbench
+## Current checkpoint — 0.8.0: HTTP workbench
+
+The GUI now has **Language** and **HTTP providers** views. Language remains the local structural compiler. The provider view loads [config/providers.toml](config/providers.toml), explicitly invokes a configured HTTP endpoint on demand, and displays the returned JSON, mapped text, input description and endpoint. Results stay in an in-memory history. Use extracted text in Language to run the existing grammar analysis; no model-specific parsing logic is added to the Rust compiler.
+
+### Try it without recognition models
+
+In one terminal (Python 3 required, no packages for this test):
+
+```sh
+python adapters/server.py
+```
+
+In another:
+
+```sh
+cargo run --features gui --bin structural-english-gui
+```
+
+Select HTTP providers, choose health and press Invoke provider. Then choose echo to round-trip the current Language source. Use extracted text in Language to inspect the returned text. Calls only occur when explicitly invoked.
+
+### Add recognition capabilities
+
+The optional loopback service supplies adapters for Ultralytics YOLO object detection, Tesseract OCR and Vosk speech recognition. Install only the providers you want, and supply their model files. See [provider installation and HTTP configuration](docs/providers.md) for Windows-friendly commands, official download sources, supported inputs, remote API configuration and authentication.
+
+The service runs independently from the workbench, caches loaded models while running and imports dependencies on demand. A remote HTTPS API can be configured instead. No external service or model is automatically installed or invoked.
+
+```sh
+cargo test --features providers
+cargo check --features gui --bin structural-english-gui
+```
+
+Rust compilation, GUI execution and model inference have not been verified in the publishing environment.
+
+## Language configuration and GUI
 
 ### Start the desktop GUI
 
@@ -22,7 +55,7 @@ From the repository root:
 cargo run --features gui --bin structural-english-gui
 ```
 
-The native window uses egui/eframe. It contains editable source text, a text-file path and Open button, a language-configuration path and Reload config button, live analysis or manual Analyze, and independently scrollable, selectable Structure tree and Word inspection views. Both views use the same Rust analysis. No server, browser or AI service is required.
+The native window uses egui/eframe. It contains editable source text, a text-file path and Open button, a language-configuration path and Reload config button, live analysis or manual Analyze, and independently scrollable, selectable Structure tree and Word inspection views. Both views use the same Rust analysis. No server, browser or AI service is required for the Language view. The optional HTTP provider view requires a reachable endpoint.
 
 The configuration defaults to `config/english.toml` relative to the working directory. The GUI also searches the executable's ancestor directories for that file, so a repository-local Windows build can be launched directly from Explorer. If necessary, enter the appropriate configuration path in the window and reload.
 
@@ -63,7 +96,7 @@ The existing tree and inspection views retain UTF-8 byte ranges, character and l
 
 Only the data and the currently supported ordered-slot patterns are configurable. Rust still implements character classification, tokenization, surface boundaries, typed slot constraints and the matching algorithm. A new grammatical mechanism (recursive phrases, agreement, morphology, etc.) may still need a new implementation. The current model is not a full English grammar or English-to-Rust executable translator.
 
-Tests exercise runtime loading, validation, adding a word and a rule, ambiguous productions, source preservation and existing inspection behavior. Version 0.7.0 has not been compiled or run in the publishing environment.
+Tests exercise runtime loading, validation, adding a word and a rule, ambiguous productions, source preservation and existing inspection behavior. The language configuration was introduced in 0.7.0. The current version has not been compiled or run in the publishing environment.
 
 ## Responsibility separation
 
@@ -79,6 +112,7 @@ The compiler's longer-term objective includes recovering structure from English 
 
 ## Connections
 
+- [HTTP providers](docs/providers.md) — request contracts, local adapters and remote endpoints.
 - [Grammar](docs/grammar.md) — explicit initial productions.
 - [Assessment](docs/assessment.md) — externally grounded progression and test scope.
 - [Development direction](docs/direction.md) — responsibility separation and iteration.
