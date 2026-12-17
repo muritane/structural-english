@@ -1,4 +1,4 @@
-# Lexical and syntactic foundations — 0.5.0
+# Lexical and syntactic foundations — 0.7.0
 
 ## 1. Starting substrate
 
@@ -59,28 +59,24 @@ The British Council A1–A2 question forms lesson provides an affirmative/questi
 
 A period is a recognized character; a terminal period is a role within a production. A period in an abbreviation, decimal or quotation may have a different role. Those constructions remain outside this checkpoint. The rule does not split arbitrary prose at periods.
 
-## 5. Independent grammatical inventory
+## 5. Runtime grammatical inventory
 
-The finite inventory in [lexicon.rs](../src/lexicon.rs) records known candidate classes for word forms, independently of clause recognition. An entry can record multiple classes and flags for an admitted subject-pronoun form or base-form lexical verb. A class candidate is not a contextual role. The inventory is intentionally incomplete; an unlisted word is neither an invalid word nor necessarily a misspelling.
+The finite inventory in [config/english.toml](../config/english.toml) records candidate classes for word forms, independently of clause recognition. Word groups share class candidates and a base-form verb flag. Pronoun groups share person, number, case and reference rules. Subject-pronoun eligibility derives from case rather than a duplicated flag.
 
-Lookup is ASCII-case-insensitive and does not normalize the retained source. Word nodes display the candidate set as metadata, not as overlapping children. The existing partition invariant of the source tree therefore remains unchanged.
+Lookup is ASCII-case-insensitive and preserves the source. Candidate classes are positive evidence from the configured inventory, not exhaustive dictionary claims. An absent entry is not evidence that a word is invalid. The tree owns its candidate and pronoun metadata, so reloading a model does not mutate prior analysis results.
 
-The inventory and grammar are versioned in Git. Expanding the known classes is a change to the implementation's coverage, not necessarily a change to English. No database, conjugation engine, automatic spelling correction or exception system is implemented.
+## 6. Configured grammatical productions
 
-The distinction between word forms and possible word classes follows [Cambridge English Grammar Today: word classes and phrase classes](https://dictionary.cambridge.org/us/grammar/british-grammar/word-classes-and-phrase-). Individual entries are a manually maintained starter inventory, not imported dictionary records.
-
-## 6. Elementary grammatical production
-
-The current clause grammar recognizes these two forms on top of the terminated word sequence:
+The default configuration includes these two forms on top of the terminated word sequence:
 
 ```ebnf
 ModalDeclarative   = SubjectPronoun, ModalAuxiliary, BaseVerb, "." ;
 ModalInterrogative = ModalAuxiliary, SubjectPronoun, BaseVerb, "?" ;
 ```
 
-Adjacent words must be separated by horizontal space; the surface production governs optional horizontal padding. Subject-pronoun forms are I, you, he, she, it, we and they. Core modals are can, could, may, might, must, shall, should, will and would. Base-form verbs are selected from the shared inventory using its base_verb flag. This includes the original starter forms and can, will and book as lexical verbs. The inventory is not a complete dictionary. Matching is ASCII case-insensitive; capitalization correctness is not assessed.
+The matching engine checks the configured terminator, word count and every typed slot against the same loaded inventory. A unique matching production supplies its name and slot assignments; multiple matching productions remain unresolved with their names visible. SubjectPronoun and ObjectPronoun constrain case candidates, BaseVerb checks the admitted base-form flag, and other slots match word-class candidates. General class slots do not automatically establish a syntactic function.
 
-These are restricted clause productions. Objects, negation, noun-phrase subjects, additional auxiliaries and other grammatical constructions are unsupported. No semantic sense of the modal is inferred.
+New finite ordered-slot productions can be loaded without rebuilding. The initial grammar does not implement optional or recursive slots, arbitrary predicates, agreement constraints, general noun phrases, or verb valency. Configuration expresses supported mechanisms, not an unrestricted grammar interpreter. See [configuration](configuration.md).
 
 Sources: [question forms](https://learnenglish.britishcouncil.org/free-resources/grammar/a1-a2/question-forms), [personal pronouns](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/personal-pronouns), [verb phrases](https://learnenglish.britishcouncil.org/free-resources/grammar/english-grammar-reference/verb-phrases) (British Council).
 
