@@ -1,27 +1,30 @@
 //! Local native GUI; all analysis uses the same Rust engine as the CLI.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 use eframe::egui;
+#[path = "gui/providers_ui.rs"]
+mod providers_ui;
+use providers_ui::ProviderView;
 use structural_english::{
     inspection::write_inspection,
     model::{Model, DEFAULT_PATH},
     tree::{analyze_with, write_tree},
 };
 
-fn initial_config_path() -> String {
-    if std::path::Path::new(DEFAULT_PATH).is_file() {
-        return DEFAULT_PATH.into();
+fn find_config_path(relative: &str) -> String {
+    if std::path::Path::new(relative).is_file() {
+        return relative.into();
     }
     // A directly launched binary in target/debug or target/release can still
     // locate its repository's editable config even from another directory.
     if let Ok(exe) = std::env::current_exe() {
         for parent in exe.ancestors().skip(1) {
-            let path = parent.join(DEFAULT_PATH);
+            let path = parent.join(relative);
             if path.is_file() {
                 return path.to_string_lossy().into_owned();
             }
         }
     }
-    DEFAULT_PATH.into()
+    relative.into()
 }
 
 struct Workbench {
@@ -36,13 +39,15 @@ struct Workbench {
     inspection: String,
     live: bool,
     dirty: bool,
+    providers: ProviderView,
+    show_providers: bool,
 }
 
 impl Workbench {
     fn new() -> Self {
         let mut app = Self {
             source: "I can help. Can you help?\nI for sure can help.".into(),
-            config_path: initial_config_path(),
+            config_path: find_config_path(DEFAULT_PATH),
             document_path: String::new(),
             model: None,
             active_config: String::new(),
@@ -52,6 +57,8 @@ impl Workbench {
             inspection: String::new(),
             live: true,
             dirty: true,
+            providers: ProviderView::new(),
+            show_providers: false,
         };
         app.reload();
         app
@@ -115,7 +122,12 @@ fn output_panel(ui: &mut egui::Ui, title: &str, data: &str) {
 impl eframe::App for Workbench {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::TopBottomPanel::top("controls").show(ctx, |ui| {
-            ui.heading("Structural English");
+            ui.horizontal(|ui| {
+                ui.heading("Structural English");
+                ui.selectable_value(&mut self.show_providers, false, "Language");
+                ui.selectable_value(&mut self.show_providers, true, "HTTP providers");
+            });
+            if self.show_providers { return; }
             ui.horizontal(|ui| {
                 ui.label("Language config");
                 ui.add(egui::TextEdit::singleline(&mut self.config_path).desired_width(330.0));
@@ -149,8 +161,18 @@ impl eframe::App for Workbench {
                 self.dirty = true;
             }
         });
+        self.providers.poll(ctx);
         if self.live && self.dirty { self.refresh(); }
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.show_providers {
+                if let Some(text) = self.providers.show(ui, ctx, &self.source) {
+                    self.source = text;
+                    self.dirty = true;
+                    self.refresh();
+                    self.show_providers = false;
+                }
+                return;
+            }
             ui.columns(2, |columns| {
                 columns[0].push_id("tree", |ui| output_panel(ui, "Structure tree", &self.tree));
                 columns[1].push_id("inspection", |ui| output_panel(ui, "Word inspection", &self.inspection));
