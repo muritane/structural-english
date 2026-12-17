@@ -3,6 +3,8 @@
 
 pub mod lexical;
 pub mod model;
+#[cfg(feature = "providers")]
+pub mod providers;
 pub mod lexicon;
 pub mod morphology;
 pub mod inspection;
